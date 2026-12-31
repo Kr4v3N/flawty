@@ -1,0 +1,16 @@
+name: valkeep-lab
+
+services:
+  shop:
+    build: .
+    init: true
+    ports:
+      - "127.0.0.1:${VALKEEP_LAB_PORT:-8080}:8080"
+    environment:
+      VALKEEP_LAB_LEDGER_TOKEN: ${VALKEEP_LAB_LEDGER_TOKEN:?set it to a value of your choice}
+      VALKEEP_LAB_FIXED: ${VALKEEP_LAB_FIXED:-0}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    pids_limit: 64
