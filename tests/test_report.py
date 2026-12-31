@@ -99,6 +99,16 @@ def test_report_contains_no_secret_and_no_target_identifier(report: Any) -> None
     assert not re.search(r"refund_[0-9a-f]{16}", text)
 
 
+def test_an_older_format_2_report_still_verifies(report: Any) -> None:
+    legacy = json.loads(json.dumps(report))
+    legacy["format"] = "flawty-report/2"
+    legacy["evidence"].pop("catalogue")
+    for snapshot in ("before", "after", "confirmation"):
+        for entry in legacy["evidence"][snapshot]["entries"]:
+            entry.pop("lines")
+    assert verify_report(json.dumps(legacy)).verdict is Verdict.CONFIRMED
+
+
 def test_example_report_matches_a_real_run(report: Any) -> None:
     example = Path(__file__).parent.parent / "examples/report.json"
     assert json.loads(example.read_text()) == json.loads(json.dumps(report))

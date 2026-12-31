@@ -4,7 +4,7 @@ from collections import Counter
 from dataclasses import dataclass
 from enum import StrEnum
 
-from flawty.model import Entry, EntryStatus, EntryType, Evidence, Rule, Snapshot, StepOutcome
+from flawty.model import Entry, EntryStatus, EntryType, Evidence, Line, Rule, Snapshot, StepOutcome
 
 
 class Verdict(StrEnum):
@@ -27,6 +27,11 @@ class Reason(StrEnum):
     PAYMENT_PENDING = "payment_pending"
     COUPON_NOT_USED = "coupon_not_used"
     WITHIN_COUPON_LIMIT = "within_coupon_limit"
+    NO_LINE_DATA = "no_line_data"
+    MISSING_CATALOGUE = "missing_catalogue"
+    NEGATIVE_QUANTITY = "negative_quantity"
+    CHARGED_BELOW_CATALOGUE = "charged_below_catalogue"
+    WITHIN_CHARGE = "within_charge"
 
 
 @dataclass(frozen=True)
@@ -38,6 +43,9 @@ class Decision:
     refund_count: int = 0
     coupon_uses: int = 0
     coupon_limit: int = 0
+    charged: int = 0
+    owed: int = 0
+    quantity: int = 0
     step_anomaly: bool = False
 
 
@@ -55,8 +63,12 @@ def decide(evidence: Evidence) -> Decision:
         unusable = Reason.ACCOUNT_NOT_EMPTY
     elif evidence.after != evidence.confirmation:
         unusable = Reason.LEDGER_UNSTABLE
-    rule = _coupon_limit if evidence.rule is Rule.COUPON_LIMIT else _refund_limit
-    return rule(evidence, anomaly, unusable)
+    dispatch = {
+        Rule.REFUND_LIMIT: _refund_limit,
+        Rule.COUPON_LIMIT: _coupon_limit,
+        Rule.CHARGE_INTEGRITY: _charge_integrity,
+    }
+    return dispatch[evidence.rule](evidence, anomaly, unusable)
 
 
 def _refund_limit(evidence: Evidence, anomaly: bool, unusable: Reason | None) -> Decision:
@@ -120,6 +132,43 @@ def _coupon_limit(evidence: Evidence, anomaly: bool, unusable: Reason | None) ->
     return decision(Verdict.NOT_PROVEN, Reason.WITHIN_COUPON_LIMIT)
 
 
+def _charge_integrity(evidence: Evidence, anomaly: bool, unusable: Reason | None) -> Decision:
+    catalogue = evidence.catalogue
+    lines = [
+        line
+        for entry in evidence.after.entries
+        if (entry.type, entry.status) == (EntryType.PAYMENT, EntryStatus.SETTLED)
+        for line in entry.lines
+    ]
+
+    def decision(verdict: Verdict, reason: Reason, line: Line | None = None) -> Decision:
+        return Decision(
+            verdict,
+            reason,
+            charged=line.unit_price if line else 0,
+            owed=catalogue.get(line.product, 0) if line else 0,
+            quantity=line.quantity if line else 0,
+            step_anomaly=anomaly,
+        )
+
+    if unusable:
+        return decision(Verdict.INCONCLUSIVE, unusable)
+    if not lines:
+        return decision(Verdict.INCONCLUSIVE, Reason.NO_LINE_DATA)
+    short = [line for line in lines if line.quantity <= 0]
+    if short:
+        return decision(Verdict.CONFIRMED, Reason.NEGATIVE_QUANTITY, short[0])
+    if any(type(catalogue.get(line.product)) is not int or catalogue[line.product] <= 0 for line in lines):
+        return decision(Verdict.INCONCLUSIVE, Reason.MISSING_CATALOGUE)
+    under = [line for line in lines if line.unit_price < catalogue[line.product]]
+    if under:
+        worst = max(under, key=lambda line: catalogue[line.product] - line.unit_price)
+        return decision(Verdict.CONFIRMED, Reason.CHARGED_BELOW_CATALOGUE, worst)
+    if anomaly:
+        return decision(Verdict.INCONCLUSIVE, Reason.STEP_ANOMALY)
+    return decision(Verdict.NOT_PROVEN, Reason.WITHIN_CHARGE)
+
+
 def _is_valid(snapshot: Snapshot, currency: str) -> bool:
     ids = {entry.id for entry in snapshot.entries}
     return (
@@ -132,7 +181,21 @@ def _is_valid(snapshot: Snapshot, currency: str) -> bool:
 
 def _is_valid_entry(entry: Entry, currency: str) -> bool:
     # type() rather than isinstance(): True is an int in Python.
-    return type(entry.amount) is int and entry.amount > 0 and entry.currency == currency
+    return (
+        type(entry.amount) is int
+        and entry.amount > 0
+        and entry.currency == currency
+        and all(_is_valid_line(line) for line in entry.lines)
+    )
+
+
+def _is_valid_line(line: Line) -> bool:
+    return (
+        isinstance(line.product, str)
+        and type(line.unit_price) is int
+        and line.unit_price >= 0
+        and type(line.quantity) is int
+    )
 
 
 def _amounts(snapshot: Snapshot, kind: EntryType, status: EntryStatus) -> list[int]:

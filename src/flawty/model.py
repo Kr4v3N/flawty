@@ -1,13 +1,14 @@
 """Data the oracle reasons about. Pure: no network, no files, no clock."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 
 class Rule(StrEnum):
     REFUND_LIMIT = "refund_limit"
     COUPON_LIMIT = "coupon_limit"
+    CHARGE_INTEGRITY = "charge_integrity"
 
 
 class EntryType(StrEnum):
@@ -48,6 +49,18 @@ class StepOutcome(StrEnum):
 
 
 @dataclass(frozen=True)
+class Line:
+    """One order line of a settled payment, for the charge-integrity rule."""
+
+    product: str
+    """Neutral name of a declared product, keyed into the catalogue."""
+    unit_price: int
+    """Minor units the order recorded for one unit. Zero or more."""
+    quantity: int
+    """Units ordered. A sound order never lists zero or fewer."""
+
+
+@dataclass(frozen=True)
 class Entry:
     id: str
     type: EntryType
@@ -57,6 +70,8 @@ class Entry:
     currency: str
     coupon: str | None = None
     """Neutral name of a declared coupon."""
+    lines: tuple[Line, ...] = ()
+    """Order lines, only on a settled payment the charge-integrity rule reads."""
 
 
 @dataclass(frozen=True)
@@ -79,3 +94,5 @@ class Evidence:
     confirmation: Snapshot
     """Second reading after the trial, to detect a ledger that is still moving."""
     steps: tuple[StepOutcome, ...]
+    catalogue: Mapping[str, int] = field(default_factory=dict)
+    """Authoritative unit price per product, read apart from the order."""

@@ -16,6 +16,7 @@ from flawty.model import (
     EntryType,
     Evidence,
     LedgerError,
+    Line,
     Rule,
     Snapshot,
     StepOutcome,
@@ -23,8 +24,10 @@ from flawty.model import (
 from flawty.oracle import Decision, decide
 from flawty.runner import Trial
 
-FORMAT = "flawty-report/2"
+FORMAT = "flawty-report/3"
+KNOWN_FORMATS = {"flawty-report/2", FORMAT}
 COUPON = r"coupon-[0-9]{1,9}"
+PRODUCT = r"product-[0-9]{1,9}"
 
 
 class ReportError(Exception):
@@ -44,9 +47,10 @@ def verify_report(text: str) -> Decision:
     """Recompute the verdict from the evidence and compare it with the report."""
     try:
         report = json.loads(text)
-        if report["format"] != FORMAT:
+        version = report["format"]
+        if version not in KNOWN_FORMATS:
             raise ValueError("unknown format")
-        evidence = _evidence(report["evidence"])
+        evidence = _evidence(report["evidence"], version)
     except (ValueError, TypeError, KeyError, RecursionError) as error:
         raise ReportError(f"not a valid report ({type(error).__name__})") from None
     decision = decide(evidence)
@@ -63,6 +67,12 @@ def verify_report(text: str) -> Decision:
 def _conclusion(rule: Rule, decision: Decision) -> dict[str, Any]:
     if rule is Rule.COUPON_LIMIT:
         totals = {"coupon_uses": decision.coupon_uses, "coupon_limit": decision.coupon_limit}
+    elif rule is Rule.CHARGE_INTEGRITY:
+        totals = {
+            "charged": decision.charged,
+            "owed": decision.owed,
+            "quantity": decision.quantity,
+        }
     else:
         totals = {
             "paid": decision.paid,
@@ -78,19 +88,26 @@ def _conclusion(rule: Rule, decision: Decision) -> dict[str, Any]:
     }
 
 
-def _evidence(data: Any) -> Evidence:
-    _expect_keys(
-        data, {"rule", "currency", "coupon_limits", "before", "after", "confirmation", "steps"}
-    )
+def _evidence(data: Any, version: str) -> Evidence:
+    keys = {"rule", "currency", "coupon_limits", "before", "after", "confirmation", "steps"}
+    has_charge = version == FORMAT
+    _expect_keys(data, keys | {"catalogue"} if has_charge else keys)
     return Evidence(
         rule=Rule(data["rule"]),
         currency=_match(data["currency"], r"[A-Z]{3}"),
         coupon_limits=_coupon_limits(data["coupon_limits"]),
-        before=_snapshot(data["before"]),
-        after=_snapshot(data["after"]),
-        confirmation=_snapshot(data["confirmation"]),
+        before=_snapshot(data["before"], has_charge),
+        after=_snapshot(data["after"], has_charge),
+        confirmation=_snapshot(data["confirmation"], has_charge),
         steps=tuple(StepOutcome(step) for step in _list(data["steps"])),
+        catalogue=_catalogue(data["catalogue"]) if has_charge else {},
     )
+
+
+def _catalogue(data: Any) -> dict[str, int]:
+    if not isinstance(data, Mapping):
+        raise ValueError("unexpected catalogue")
+    return {_match(name, PRODUCT): _integer(price) for name, price in data.items()}
 
 
 def _coupon_limits(data: Any) -> dict[str, int]:
@@ -99,18 +116,19 @@ def _coupon_limits(data: Any) -> dict[str, int]:
     return {_match(name, COUPON): limit for name, limit in data.items()}
 
 
-def _snapshot(data: Any) -> Snapshot:
+def _snapshot(data: Any, has_charge: bool) -> Snapshot:
     _expect_keys(data, {"revision", "entries", "errors"})
     revision = data["revision"]
     return Snapshot(
         revision=None if revision is None else _integer(revision),
-        entries=tuple(_entry(entry) for entry in _list(data["entries"])),
+        entries=tuple(_entry(entry, has_charge) for entry in _list(data["entries"])),
         errors=tuple(LedgerError(error) for error in _list(data["errors"])),
     )
 
 
-def _entry(data: Any) -> Entry:
-    _expect_keys(data, {"id", "type", "status", "amount", "currency", "coupon"})
+def _entry(data: Any, has_charge: bool) -> Entry:
+    keys = {"id", "type", "status", "amount", "currency", "coupon"}
+    _expect_keys(data, keys | {"lines"} if has_charge else keys)
     return Entry(
         id=_match(data["id"], r"entry-[0-9]{1,9}"),
         type=EntryType(data["type"]),
@@ -118,6 +136,16 @@ def _entry(data: Any) -> Entry:
         amount=_integer(data["amount"]),
         currency=_match(data["currency"], r"[A-Z]{3}"),
         coupon=None if data["coupon"] is None else _match(data["coupon"], COUPON),
+        lines=tuple(_line(entry) for entry in _list(data["lines"])) if has_charge else (),
+    )
+
+
+def _line(data: Any) -> Line:
+    _expect_keys(data, {"product", "unit_price", "quantity"})
+    return Line(
+        product=_match(data["product"], PRODUCT),
+        unit_price=_integer(data["unit_price"]),
+        quantity=_integer(data["quantity"]),
     )
 
 
