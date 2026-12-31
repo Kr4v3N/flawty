@@ -48,7 +48,7 @@ replay after the group. Keep groups small: 2 to 5 requests arrive closer togethe
 
 A shop that handles one request at a time per session, as PHP does with its default session
 files, never shows a race to a group that shares one session. Add `"separate_sessions": true`
-to the group and each request logs in again as the same account, so they race as an attacker
+to the group and each request runs on its own session of the same account, so they race as an attacker
 logged in on two devices would. See
 [examples/race-two-logins-recipe.json](../examples/race-two-logins-recipe.json). The limits are
 per account, so the logins stay on one account; flawty reads its ledger as before. If a login

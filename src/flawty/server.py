@@ -31,7 +31,7 @@ that leave at the same instant. Repeat the same step, or use steps that share a 
 them can reuse a value captured by another one of the group. A race depends on luck: run it
 again before you give up. The group shares one session, so a shop that handles one request at a
 time per session never shows a race; add "separate_sessions": true to the group and each request
-logs in again as the same account, like an attacker on two devices. A group that ends with
+runs on its own session of the same account, like an attacker on two devices. A group that ends with
 session_unavailable found no distinct second session, and one that ends with token_unhandled hit
 a new token that cancels the previous one: trying again does not help for either.
 
