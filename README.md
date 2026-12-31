@@ -171,9 +171,13 @@ It works with any client that can start an MCP server over standard input and ou
 - One currency.
 - A race condition depends on luck. `CONFIRMED` is a proof, the money has moved. `NOT_PROVEN`
   only means that it did not happen this time.
-- The requests of a group share one session. A shop that handles one request at a time per
-  session, as PHP does with its default session files, never shows a race this way, however many
-  times you try. An attacker with two sessions could still succeed.
+- The requests of a group share one session by default. A shop that handles one request at a
+  time per session, as PHP does with its default session files, never shows a race this way.
+  Add `"separate_sessions": true` to the group and each request logs in again as the same
+  account, like an attacker on two devices. A shop that drops the older session at each login,
+  or hands back the same one, usually gives `INCONCLUSIVE`. flawty cannot tell which cookie
+  is the session: if the shop hands back the same session with another cookie that changed, the
+  reuse is not seen and the group may give `NOT_PROVEN`.
 - A group needs one token per request. If a new token cancels the previous one, the group ends
   with `token_unhandled` and trying again does not help.
 - Someone else acting on the same account during a run cannot be told apart. The fresh
@@ -187,6 +191,7 @@ It works with any client that can start an MCP server over standard input and ou
 | A coupon is not used more often than its limit | **Available in v0.6** |
 | A line is not charged below its catalogue price, nor given a negative quantity | **Available in v0.8** |
 | Several requests at the same instant, to find race conditions | **Available in v0.9** |
+| A login per simultaneous request, for shops that lock the session | **Available in v0.10** |
 | Replay, ledger reading, reports that can be re-checked offline | **Available in v0.5** |
 | MCP server, to plug in an AI agent | **Available in v0.5** |
 | Vulnerable test shop with a repaired mode | **Available in v0.5** |

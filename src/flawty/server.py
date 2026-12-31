@@ -30,8 +30,10 @@ To look for a race condition, replace a step by {"parallel": [step, step]}, with
 that leave at the same instant. Repeat the same step, or use steps that share a limit. None of
 them can reuse a value captured by another one of the group. A race depends on luck: run it
 again before you give up. The group shares one session, so a shop that handles one request at a
-time per session never shows a race. If a group ends with token_unhandled, a new token cancels
-the previous one: trying again does not help.
+time per session never shows a race; add "separate_sessions": true to the group and each request
+runs on its own session of the same account, like an attacker on two devices. A group that ends with
+session_unavailable found no distinct second session, and one that ends with token_unhandled hit
+a new token that cancels the previous one: trying again does not help for either.
 
 Returns a JSON report. CONFIRMED: the ledger shows the excess. NOT_PROVEN: these steps did
 not show it, which does not mean the shop is safe. INCONCLUSIVE: the data does not allow a

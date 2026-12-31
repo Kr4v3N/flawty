@@ -46,6 +46,15 @@ request, with one token each, then sends them together. If one cannot be prepare
 step cannot use a value captured by another step of its group. An unexpected answer stops the
 replay after the group. Keep groups small: 2 to 5 requests arrive closer together than 10.
 
+A shop that handles one request at a time per session, as PHP does with its default session
+files, never shows a race to a group that shares one session. Add `"separate_sessions": true`
+to the group and each request runs on its own session of the same account, so they race as an attacker
+logged in on two devices would. See
+[examples/race-two-logins-recipe.json](../examples/race-two-logins-recipe.json). The limits are
+per account, so the logins stay on one account; flawty reads its ledger as before. If a login
+fails or the shop returns a session another request already holds, no request of the group
+leaves and the step ends `session_unavailable`, which gives `INCONCLUSIVE`, never `NOT_PROVEN`.
+
 flawty manages the account, the session cookie and the token. A recipe cannot set the
 `Cookie` or `Authorization` headers. For the refund rule it must make at least one payment;
 for the charge rule it must place at least one paid order that carries lines.

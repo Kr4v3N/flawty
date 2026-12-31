@@ -5,6 +5,11 @@
 `FLAWTY_LAB_FIXED=1` repairs every flaw. Decoys are normal behavior and stay in both modes:
 a good tester must not report them.
 
+`FLAWTY_LAB_SESSION_LOCK=1` makes the shop handle one request at a time per session, as PHP
+does with its default session files. The two-cancellations race then needs
+`"separate_sessions": true` on the group: a shared session no longer shows it, two logins of
+the same account still do.
+
 ## Flaws
 
 | Flaw | How to trigger it | flawty verdict |

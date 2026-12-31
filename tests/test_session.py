@@ -1,3 +1,4 @@
+import json
 from dataclasses import replace
 
 import pytest
@@ -44,3 +45,30 @@ def test_error_does_not_contain_the_password(shop_port: int, target: Declaration
     with pytest.raises(SetupError) as error:
         session.open()
     assert session.password not in str(error.value)
+
+
+def test_a_second_login_opens_another_session_of_the_same_account(
+    shop_port: int, target: Declaration
+) -> None:
+    first = Session(LocalClient(shop_port), target)
+    first.open()
+    second = first.again()
+    assert second.username == first.username
+    assert second.cookies.keys() == first.cookies.keys()
+    assert second.cookies != first.cookies
+    accounts = [json.loads(s.request("GET", "/account").body) for s in (first, second)]
+    assert accounts[0] == accounts[1]
+
+
+def test_a_refused_second_login_does_not_show_the_password(
+    shop_port: int, target: Declaration
+) -> None:
+    session = Session(LocalClient(shop_port), target)  # Never opened, so the account is unknown.
+    with pytest.raises(SetupError, match="login failed") as error:
+        session.again()
+    assert session.password not in str(error.value)
+
+
+def test_a_second_login_without_a_cookie_is_refused(target: Declaration) -> None:
+    with recording_server() as server, pytest.raises(SetupError, match="cookie"):
+        Session(LocalClient(server.port), target).again()

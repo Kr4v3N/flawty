@@ -28,6 +28,16 @@ class Session:
         if not self.cookies:
             raise SetupError("login did not return a session cookie")
 
+    def again(self) -> "Session":
+        """Another session of the same account: log in afresh, no second sign-up."""
+        other = Session(self._client, self._declaration)
+        other.username = self.username
+        other.password = self.password
+        other._setup("login", self._declaration.login)
+        if not other.cookies:
+            raise SetupError("login did not return a session cookie")
+        return other
+
     def request(
         self,
         method: str,

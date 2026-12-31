@@ -15,7 +15,7 @@ from typing import Any
 from flawty.declaration import SESSION_HEADERS, Declaration, TokenSpec
 from flawty.guard import GuardError, NoResponse, Response, check_request
 from flawty.model import StepOutcome
-from flawty.session import Session
+from flawty.session import Session, SetupError
 from flawty.template import NAME, fill, fill_path, references
 
 MAX_STEPS = 20
@@ -49,6 +49,8 @@ class Step:
     capture: Mapping[str, str]
     parallel: int | None = None
     """Number of the group whose requests leave together. None: the step runs alone."""
+    separate: bool = False
+    """The group's requests each use their own login of the same account."""
 
 
 @dataclass(frozen=True)
@@ -94,12 +96,16 @@ def parse_recipe(data: Any) -> tuple[Step, ...]:
 
 
 def _group(data: Any, known: set[str], where: str, number: int) -> list[Step]:
-    items = _object(data, {"parallel"}, where)["parallel"]
+    obj = _object(data, {"parallel", "separate_sessions"}, where)
+    separate = obj.get("separate_sessions", False)
+    if not isinstance(separate, bool):
+        raise RecipeError(f"{where}.separate_sessions: expected a boolean")
+    items = obj["parallel"]
     if not isinstance(items, list) or not 2 <= len(items) <= MAX_PARALLEL:
         raise RecipeError(f"{where}.parallel: expected 2 to {MAX_PARALLEL} steps")
     # They leave together, so none can use what another one captures.
     steps = [
-        replace(_step(item, known, f"{where}.parallel {n}"), parallel=number)
+        replace(_step(item, known, f"{where}.parallel {n}"), parallel=number, separate=separate)
         for n, item in enumerate(items, 1)
     ]
     names = [name for step in steps for name in step.capture]
@@ -116,7 +122,12 @@ def replay(
     secrets: set[str] = set()  # Every value ever captured, even if replaced since.
     exchanges: list[Exchange] = []
     for group in _groups(steps):
-        results = _run(session, group, captured, declaration.token)
+        sessions = _sessions(session, group)
+        results: list[tuple[Step, Response | None, StepOutcome]]
+        if isinstance(sessions, StepOutcome):
+            results = [(group[0], None, sessions)]
+        else:
+            results = _run(sessions, group, captured, declaration.token)
         secrets |= {str(value) for value in captured.values()}
         exchanges += [
             _exchange(step, response, outcome, secrets, declaration)
@@ -137,20 +148,38 @@ def _groups(steps: tuple[Step, ...]) -> list[list[Step]]:
     return groups
 
 
+def _sessions(main: Session, steps: list[Step]) -> list[Session] | StepOutcome:
+    """One session per step. Shared, unless the group asked each to log in on its own."""
+    if not steps[0].separate:
+        return [main] * len(steps)
+    sessions = [main]
+    try:
+        for _ in steps[1:]:
+            sessions.append(main.again())
+    except (SetupError, GuardError):
+        return StepOutcome.SESSION_UNAVAILABLE
+    # A login that only gives cookies held by an earlier session did not open a new one.
+    # The earlier session may hold more: the shop can add some after the login.
+    for number, fresh in enumerate(sessions[1:], 1):
+        if any(fresh.cookies.items() <= held.cookies.items() for held in sessions[:number]):
+            return StepOutcome.SESSION_UNAVAILABLE
+    return sessions
+
+
 def _run(
-    session: Session, steps: list[Step], captured: dict[str, Any], token: TokenSpec | None
+    sessions: list[Session], steps: list[Step], captured: dict[str, Any], token: TokenSpec | None
 ) -> list[tuple[Step, Response | None, StepOutcome]]:
     """Prepare every request, then send them together. If one is not ready, none leaves."""
     requests = []
-    for step in steps:
+    for session, step in zip(sessions, steps, strict=True):
         request = _prepare(session, step, captured, token)
         if isinstance(request, StepOutcome):
             return [(step, None, request)]
         requests.append(request)
     if len(steps) == 1:
-        answers = [_send(session, steps[0], requests[0])]
+        answers = [_send(sessions[0], steps[0], requests[0])]
     else:
-        answers = _send_together(session, steps, requests)
+        answers = _send_together(sessions, steps, requests)
     return [
         (step, None, answer)
         if isinstance(answer, StepOutcome)
@@ -160,17 +189,17 @@ def _run(
 
 
 def _send_together(
-    session: Session, steps: list[Step], requests: list[_Request]
+    sessions: list[Session], steps: list[Step], requests: list[_Request]
 ) -> list[Response | StepOutcome]:
     start = threading.Barrier(len(steps))
 
-    def send(step: Step, request: _Request) -> Response | StepOutcome:
+    def send(session: Session, step: Step, request: _Request) -> Response | StepOutcome:
         start.wait()
         return _send(session, step, request)
 
     with ThreadPoolExecutor(len(steps)) as pool:
         try:
-            return list(pool.map(send, steps, requests))
+            return list(pool.map(send, sessions, steps, requests))
         except BaseException:
             start.abort()  # Otherwise the workers already started would wait forever.
             raise

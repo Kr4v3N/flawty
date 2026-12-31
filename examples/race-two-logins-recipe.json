@@ -1,0 +1,44 @@
+{
+  "steps": [
+    {
+      "method": "POST",
+      "path": "/payments",
+      "body": {
+        "amount": 5000
+      },
+      "success": {
+        "status": 201
+      },
+      "capture": {
+        "payment": "payment_id"
+      }
+    },
+    {
+      "separate_sessions": true,
+      "parallel": [
+        {
+          "method": "POST",
+          "path": "/payments/${payment}/cancel",
+          "success": {
+            "status": 201
+          },
+          "refusal": {
+            "status": 409,
+            "contains": "already_cancelled"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/payments/${payment}/cancel",
+          "success": {
+            "status": 201
+          },
+          "refusal": {
+            "status": 409,
+            "contains": "already_cancelled"
+          }
+        }
+      ]
+    }
+  ]
+}

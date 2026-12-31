@@ -9,7 +9,7 @@ from urllib.parse import quote
 import pytest
 
 from flawty.declaration import Declaration, TokenSpec
-from flawty.guard import LocalClient
+from flawty.guard import LocalClient, NoResponse
 from flawty.model import StepOutcome
 from flawty.replay import MASK, MAX_STEPS, Exchange, RecipeError, parse_recipe, replay
 from flawty.session import Session
@@ -427,3 +427,122 @@ def test_a_value_captured_again_stays_masked(target: Declaration) -> None:
     group = together({**PLAIN, "path": "/a"}, {**PLAIN, "path": "/b", "capture": capture})
     _, exchanges, _, _ = run(target, steps({**PLAIN, "capture": capture}, group), reply)
     assert "topsecret" not in repr(exchanges)
+
+
+def apart(*items: Any) -> dict[str, Any]:
+    return {"parallel": list(items), "separate_sessions": True}
+
+
+def logins(*cookies: str) -> Callable[[str], Reply]:
+    """A shop that gives the next cookie at each login, and accepts everything else."""
+    left = iter(cookies)
+
+    def reply(path: str) -> Reply:
+        if path == "/login":
+            return 200, {"Set-Cookie": next(left)}, b"{}"
+        if path == "/token":
+            return answer(200, {"token": "t"})
+        return answer(201, {})
+
+    return reply
+
+
+def run_apart(
+    target: Declaration, recipe: Any, reply: Callable[[str], Reply]
+) -> tuple[list[StepOutcome], list[tuple[str, str]]]:
+    """Outcomes, then the path and the cookie of each request made after the opening."""
+    with recording_server(reply) as server:
+        session = Session(LocalClient(server.port), target)
+        session.open()
+        opening = len(server.paths)
+        exchanges = replay(session, parse_recipe(recipe), target)
+    seen = zip(server.paths, (str(h["Cookie"]) for h in server.headers), strict=True)
+    return [e.outcome for e in exchanges], list(seen)[opening:]
+
+
+@pytest.mark.parametrize("value", [None, 1, "true", []])
+def test_separate_sessions_must_be_a_boolean(value: Any) -> None:
+    with pytest.raises(RecipeError, match="separate_sessions"):
+        parse_recipe(steps({"parallel": [PLAIN, PLAIN], "separate_sessions": value}))
+
+
+def test_separate_sessions_only_applies_to_a_group() -> None:
+    with pytest.raises(RecipeError):
+        parse_recipe(steps({**PLAIN, "separate_sessions": True}))
+
+
+@pytest.mark.parametrize("option", [{}, {"separate_sessions": False}])
+def test_sessions_are_shared_unless_asked(target: Declaration, option: dict[str, Any]) -> None:
+    recipe = steps({**together(PLAIN, PLAIN), **option})
+    outcomes, seen = run_apart(target, recipe, logins("s=1"))
+    assert outcomes == [StepOutcome.SUCCESS] * 2
+    assert seen == [("/plain", "s=1")] * 2
+
+
+def test_each_step_has_its_own_session_then_the_first_one_goes_on(target: Declaration) -> None:
+    recipe = steps(apart(PLAIN, PLAIN, PLAIN), {**PLAIN, "path": "/after"})
+    outcomes, seen = run_apart(target, recipe, logins("s=1", "s=2", "s=3"))
+    assert outcomes == [StepOutcome.SUCCESS] * 4
+    assert seen[:2] == [("/login", "None")] * 2
+    assert sorted(seen[2:5]) == [("/plain", "s=1"), ("/plain", "s=2"), ("/plain", "s=3")]
+    assert seen[5:] == [("/after", "s=1")]
+
+
+def test_each_token_is_asked_by_the_session_that_uses_it(target: Declaration) -> None:
+    outcomes, seen = run_apart(with_token(target), steps(apart(PLAIN, PLAIN)), logins("s=1", "s=2"))
+    assert outcomes == [StepOutcome.SUCCESS] * 2
+    assert seen[:3] == [("/login", "None"), ("/token", "s=1"), ("/token", "s=2")]
+    assert sorted(seen[3:]) == [("/plain", "s=1"), ("/plain", "s=2")]
+
+
+@pytest.mark.parametrize(
+    "cookies",
+    [
+        ("s=1", "s=1"),  # The first session again.
+        ("s=1", "s=2", "s=2"),  # The second session again.
+        ("s=1", "s=2", "s=1"),  # The first one again, after another one.
+    ],
+)
+def test_nothing_leaves_when_a_login_gives_a_session_already_used(
+    target: Declaration, cookies: tuple[str, ...]
+) -> None:
+    group = apart(*[PLAIN] * len(cookies))
+    outcomes, seen = run_apart(target, steps(group, PLAIN), logins(*cookies))
+    assert outcomes == [StepOutcome.SESSION_UNAVAILABLE]
+    assert {path for path, _ in seen} == {"/login"}
+
+
+def test_a_session_already_used_is_seen_even_if_it_received_more_cookies(
+    target: Declaration,
+) -> None:
+    def reply(path: str) -> Reply:
+        return 201 if path != "/login" else 200, {"Set-Cookie": given[path]}, b"{}"
+
+    given = {"/accounts": "a=1", "/login": "s=1", "/plain": "cart=1"}
+    outcomes, seen = run_apart(target, steps(PLAIN, apart(PLAIN, PLAIN)), reply)
+    assert outcomes == [StepOutcome.SUCCESS, StepOutcome.SESSION_UNAVAILABLE]
+    assert [path for path, _ in seen] == ["/plain", "/login"]
+
+
+@pytest.mark.parametrize("failure", [(429, {}, b"{}"), (200, {}, b"{}"), (302, {}, b"")])
+def test_nothing_leaves_when_a_new_login_fails(target: Declaration, failure: Reply) -> None:
+    accept = logins("s=1")
+    count = iter(range(9))
+
+    def reply(path: str) -> Reply:
+        return failure if path == "/login" and next(count) else accept(path)
+
+    outcomes, seen = run_apart(target, steps(apart(PLAIN, PLAIN), PLAIN), reply)
+    assert outcomes == [StepOutcome.SESSION_UNAVAILABLE]
+    assert [path for path, _ in seen] == ["/login"]
+
+
+def test_nothing_leaves_when_a_new_login_gets_no_answer(
+    target: Declaration, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def silent(self: Session) -> Session:
+        raise NoResponse("no answer")
+
+    monkeypatch.setattr(Session, "again", silent)
+    outcomes, seen = run_apart(target, steps(apart(PLAIN, PLAIN)), logins("s=1"))
+    assert (outcomes, seen) == ([StepOutcome.SESSION_UNAVAILABLE], [])
