@@ -8,7 +8,7 @@ from typing import Any
 
 from flawty.declaration import Declaration
 from flawty.guard import GuardError, LocalClient
-from flawty.model import Entry, EntryType, LedgerError, Line, Snapshot
+from flawty.model import Entry, EntryStatus, EntryType, LedgerError, Line, Snapshot
 from flawty.template import fill_path
 
 
@@ -16,8 +16,14 @@ class LedgerReader:
     """Reads one account. Entry names stay the same from one reading to the next."""
 
     def __init__(
-        self, client: LocalClient, declaration: Declaration, credential: str, username: str
+        self,
+        client: LocalClient,
+        declaration: Declaration,
+        credential: str,
+        username: str,
+        with_lines: bool = False,
     ) -> None:
+        self._with_lines = with_lines
         self._client = client
         self._spec = declaration.ledger
         self._currency = declaration.currency
@@ -44,14 +50,18 @@ class LedgerReader:
             return {}
         names = self._catalogue.fields
         prices: dict[str, int] = {}
+        conflicts: set[str] = set()
         for row in rows:
             if not isinstance(row, dict):
                 continue
             ref, price = row.get(names.product), row.get(names.price)
             if type(ref) not in (str, int) or type(price) is not int:
                 continue
-            prices[self._product_name(str(ref))] = price
-        return prices
+            name = self._product_name(str(ref))
+            if name in prices and prices[name] != price:
+                conflicts.add(name)  # Two prices for one product: trust neither.
+            prices[name] = price
+        return {name: price for name, price in prices.items() if name not in conflicts}
 
     def _product_name(self, ref: str) -> str:
         return self._products.setdefault(ref, f"product-{len(self._products) + 1}")
@@ -101,7 +111,15 @@ class LedgerReader:
         if coupon is not None and not isinstance(coupon, str):
             return LedgerError.INVALID_COUPON
         lines: tuple[Line, ...] = ()
-        if self._line is not None and kind is EntryType.PAYMENT:
+        if (
+            self._with_lines
+            and self._line is not None
+            and (kind, status)
+            == (
+                EntryType.PAYMENT,
+                EntryStatus.SETTLED,
+            )
+        ):
             parsed = self._convert_lines(row.get(self._lines_key))
             if isinstance(parsed, LedgerError):
                 return parsed

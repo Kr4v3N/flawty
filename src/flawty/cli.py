@@ -107,6 +107,11 @@ def _summary(rule: str, decision: Decision) -> str:
             f"{decision.verdict} ({decision.reason}): coupon used {decision.coupon_uses} time(s), "
             f"limit {decision.coupon_limit}"
         )
+    if rule == Rule.CHARGE_INTEGRITY:
+        return (
+            f"{decision.verdict} ({decision.reason}): charged {decision.charged}, owed "
+            f"{decision.owed}, quantity {decision.quantity}, in minor units"
+        )
     return (
         f"{decision.verdict} ({decision.reason}): paid {decision.paid}, refunded "
         f"{decision.refunded} in {decision.refund_count} refund(s), in minor units"

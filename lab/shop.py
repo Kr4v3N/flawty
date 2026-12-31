@@ -302,7 +302,7 @@ def _line(item: Any) -> tuple[str, int, int | None]:
     if not isinstance(item, dict):
         raise ShopError(400, "invalid_line")
     sku, quantity, given = item.get("sku"), item.get("quantity"), item.get("unit_price")
-    if sku not in PRODUCTS:
+    if not isinstance(sku, str) or sku not in PRODUCTS:
         raise ShopError(400, "unknown_sku")
     if type(quantity) is not int:
         raise ShopError(400, "invalid_quantity")

@@ -99,6 +99,24 @@ def test_report_contains_no_secret_and_no_target_identifier(report: Any) -> None
     assert not re.search(r"refund_[0-9a-f]{16}", text)
 
 
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda r: r["evidence"]["catalogue"].update({"BADNAME": 5}),
+        lambda r: r["evidence"]["catalogue"].update({"product-1": "5000"}),
+        lambda r: r["evidence"]["after"]["entries"][0].update(lines=[{"product": "product-1"}]),
+        lambda r: r["evidence"]["after"]["entries"][0].update(
+            lines=[{"product": "nope", "unit_price": 1, "quantity": 1}]
+        ),
+        lambda r: r["evidence"]["after"]["entries"][0].update(lines="not a list"),
+    ],
+)
+def test_malformed_charge_fields_are_rejected(report: Any, change: Callable[[Any], None]) -> None:
+    change(report)
+    with pytest.raises(ReportError, match="not a valid report"):
+        verify_report(json.dumps(report))
+
+
 def test_an_older_format_2_report_still_verifies(report: Any) -> None:
     legacy = json.loads(json.dumps(report))
     legacy["format"] = "flawty-report/2"

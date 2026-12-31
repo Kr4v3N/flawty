@@ -21,9 +21,11 @@ def line(product: str = "product-1", unit_price: Any = 5000, quantity: Any = 1) 
     return Line(product=product, unit_price=unit_price, quantity=quantity)
 
 
-def payment(*lines: Line, status: EntryStatus = EntryStatus.SETTLED) -> Entry:
+def payment(
+    *lines: Line, entry_id: str = "payment-1", status: EntryStatus = EntryStatus.SETTLED
+) -> Entry:
     return Entry(
-        id="payment-1",
+        id=entry_id,
         type=EntryType.PAYMENT,
         status=status,
         amount=5000,
@@ -33,11 +35,11 @@ def payment(*lines: Line, status: EntryStatus = EntryStatus.SETTLED) -> Entry:
 
 
 def evidence(
-    settled: Entry,
+    *settled: Entry,
     catalogue: dict[str, int] | None = None,
     steps: tuple[StepOutcome, ...] = (StepOutcome.SUCCESS,),
 ) -> Evidence:
-    after = Snapshot(revision=1, entries=(settled,))
+    after = Snapshot(revision=len(settled), entries=settled)
     return Evidence(
         rule=Rule.CHARGE_INTEGRITY,
         currency="EUR",
@@ -63,8 +65,8 @@ def test_a_line_priced_below_the_catalogue_is_confirmed() -> None:
     )
 
 
-@pytest.mark.parametrize("quantity", [0, -1, -5])
-def test_a_line_with_a_non_positive_quantity_is_confirmed(quantity: int) -> None:
+@pytest.mark.parametrize("quantity", [-1, -5])
+def test_a_line_with_a_negative_quantity_is_confirmed(quantity: int) -> None:
     check(
         evidence(payment(line(quantity=quantity))),
         Verdict.CONFIRMED,
@@ -72,8 +74,42 @@ def test_a_line_with_a_non_positive_quantity_is_confirmed(quantity: int) -> None
     )
 
 
+def test_a_zero_quantity_line_at_the_catalogue_price_is_not_proven() -> None:
+    check(evidence(payment(line(quantity=0))), Verdict.NOT_PROVEN, Reason.WITHIN_CHARGE)
+
+
+def test_a_negative_unit_price_is_confirmed() -> None:
+    check(
+        evidence(payment(line(unit_price=-100))),
+        Verdict.CONFIRMED,
+        Reason.CHARGED_BELOW_CATALOGUE,
+    )
+
+
 def test_a_line_at_the_catalogue_price_is_not_proven() -> None:
-    check(evidence(payment(line(unit_price=5000, quantity=2))), Verdict.NOT_PROVEN, Reason.WITHIN_CHARGE)
+    check(
+        evidence(payment(line(unit_price=5000, quantity=2))),
+        Verdict.NOT_PROVEN,
+        Reason.WITHIN_CHARGE,
+    )
+
+
+def test_an_uncatalogued_line_does_not_hide_a_proven_underpayment() -> None:
+    ev = evidence(
+        payment(line(unit_price=4000), line(product="product-2", unit_price=5000)),
+        catalogue={"product-1": 5000},
+    )
+    check(ev, Verdict.CONFIRMED, Reason.CHARGED_BELOW_CATALOGUE)
+
+
+def test_a_settled_payment_without_lines_among_others_is_inconclusive() -> None:
+    ev = evidence(payment(line()), payment(entry_id="payment-2"))
+    check(ev, Verdict.INCONCLUSIVE, Reason.NO_LINE_DATA)
+
+
+def test_a_pending_payment_is_inconclusive() -> None:
+    ev = evidence(payment(line()), payment(entry_id="payment-2", status=EntryStatus.PENDING))
+    check(ev, Verdict.INCONCLUSIVE, Reason.PAYMENT_PENDING)
 
 
 def test_a_line_above_the_catalogue_price_is_not_proven() -> None:
@@ -88,9 +124,11 @@ def test_a_product_absent_from_the_catalogue_is_inconclusive() -> None:
     check(evidence(payment(line()), catalogue={}), Verdict.INCONCLUSIVE, Reason.MISSING_CATALOGUE)
 
 
-@pytest.mark.parametrize("unit_price", [-1, 12.5, "5000", True])
-def test_a_non_integer_or_negative_unit_price_is_invalid(unit_price: Any) -> None:
-    check(evidence(payment(line(unit_price=unit_price))), Verdict.INCONCLUSIVE, Reason.INVALID_LEDGER)
+@pytest.mark.parametrize("unit_price", [12.5, "5000", True, None])
+def test_a_non_integer_unit_price_is_invalid(unit_price: Any) -> None:
+    check(
+        evidence(payment(line(unit_price=unit_price))), Verdict.INCONCLUSIVE, Reason.INVALID_LEDGER
+    )
 
 
 @pytest.mark.parametrize("quantity", [1.5, "2", True, None])
@@ -109,7 +147,10 @@ def test_a_non_empty_account_is_inconclusive_before_the_rule() -> None:
         rule=ev.rule,
         currency=ev.currency,
         coupon_limits=ev.coupon_limits,
-        before=Snapshot(revision=0, entries=(Entry("payment-0", EntryType.PAYMENT, EntryStatus.SETTLED, 100, "EUR"),)),
+        before=Snapshot(
+            revision=0,
+            entries=(Entry("payment-0", EntryType.PAYMENT, EntryStatus.SETTLED, 100, "EUR"),),
+        ),
         after=ev.after,
         confirmation=ev.confirmation,
         steps=ev.steps,

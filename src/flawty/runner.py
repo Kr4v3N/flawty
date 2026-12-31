@@ -45,8 +45,9 @@ def run_trial(
 
     session = Session(client, declaration)
     session.open()
-    ledger = LedgerReader(client, declaration, credential, session.username)
-    catalogue = ledger.read_catalogue()
+    charge = rule is Rule.CHARGE_INTEGRITY
+    ledger = LedgerReader(client, declaration, credential, session.username, with_lines=charge)
+    catalogue = ledger.read_catalogue() if charge else {}
     before = ledger.read()
     trace = replay(session, steps, declaration)
     after = ledger.read()

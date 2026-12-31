@@ -134,36 +134,45 @@ def _coupon_limit(evidence: Evidence, anomaly: bool, unusable: Reason | None) ->
 
 def _charge_integrity(evidence: Evidence, anomaly: bool, unusable: Reason | None) -> Decision:
     catalogue = evidence.catalogue
-    lines = [
-        line
+    payments = [
+        entry
         for entry in evidence.after.entries
         if (entry.type, entry.status) == (EntryType.PAYMENT, EntryStatus.SETTLED)
-        for line in entry.lines
     ]
+    lines = [line for payment in payments for line in payment.lines]
+
+    def price(line: Line) -> int | None:
+        value = catalogue.get(line.product)
+        return value if type(value) is int and value > 0 else None
 
     def decision(verdict: Verdict, reason: Reason, line: Line | None = None) -> Decision:
         return Decision(
             verdict,
             reason,
             charged=line.unit_price if line else 0,
-            owed=catalogue.get(line.product, 0) if line else 0,
+            owed=(price(line) or 0) if line else 0,
             quantity=line.quantity if line else 0,
             step_anomaly=anomaly,
         )
 
     if unusable:
         return decision(Verdict.INCONCLUSIVE, unusable)
-    if not lines:
-        return decision(Verdict.INCONCLUSIVE, Reason.NO_LINE_DATA)
-    short = [line for line in lines if line.quantity <= 0]
-    if short:
-        return decision(Verdict.CONFIRMED, Reason.NEGATIVE_QUANTITY, short[0])
-    if any(type(catalogue.get(line.product)) is not int or catalogue[line.product] <= 0 for line in lines):
-        return decision(Verdict.INCONCLUSIVE, Reason.MISSING_CATALOGUE)
-    under = [line for line in lines if line.unit_price < catalogue[line.product]]
+    # Money distorted is a fact, whatever else is missing: the CONFIRMED checks come first.
+    negative = [line for line in lines if line.quantity < 0]
+    if negative:
+        return decision(Verdict.CONFIRMED, Reason.NEGATIVE_QUANTITY, negative[0])
+    priced = [(line, p) for line in lines if (p := price(line)) is not None]
+    under = [(line, p) for line, p in priced if line.unit_price < p]
     if under:
-        worst = max(under, key=lambda line: catalogue[line.product] - line.unit_price)
+        worst, _ = min(under, key=lambda pair: pair[0].unit_price - pair[1])
         return decision(Verdict.CONFIRMED, Reason.CHARGED_BELOW_CATALOGUE, worst)
+    # Then the abstentions, from the most specific gap to the least.
+    if not lines or any(not payment.lines for payment in payments):
+        return decision(Verdict.INCONCLUSIVE, Reason.NO_LINE_DATA)
+    if len(priced) != len(lines):
+        return decision(Verdict.INCONCLUSIVE, Reason.MISSING_CATALOGUE)
+    if _amounts(evidence.after, EntryType.PAYMENT, EntryStatus.PENDING):
+        return decision(Verdict.INCONCLUSIVE, Reason.PAYMENT_PENDING)
     if anomaly:
         return decision(Verdict.INCONCLUSIVE, Reason.STEP_ANOMALY)
     return decision(Verdict.NOT_PROVEN, Reason.WITHIN_CHARGE)
@@ -190,10 +199,10 @@ def _is_valid_entry(entry: Entry, currency: str) -> bool:
 
 
 def _is_valid_line(line: Line) -> bool:
+    # A negative unit price is valid data: it is the sharpest form of underpayment.
     return (
         isinstance(line.product, str)
         and type(line.unit_price) is int
-        and line.unit_price >= 0
         and type(line.quantity) is int
     )
 
