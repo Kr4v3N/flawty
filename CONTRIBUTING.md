@@ -16,7 +16,8 @@ three on Python 3.11 and 3.12.
 
 ## How to work on a change
 
-1. Open or pick an issue. Issues marked `good-first-issue` are self-contained.
+1. Open or pick an issue. For a new rule, open an issue first, so that we agree on
+   what counts as a proof.
 2. Write a test that fails for the right reason, then the code that makes it pass.
 3. Keep one topic per pull request, and say what you tested.
 

@@ -8,10 +8,19 @@ suspect them, but they also report flaws that do not exist.
 flawty is an open source proof engine: the agent searches, flawty replays what it found and
 returns a verdict that anyone can recompute, with no AI in the decision.
 
+**Example.** A customer pays 50 €, then asks twice for a 30 € refund. Each request is valid, so
+nothing looks wrong, but the shop has given back 60 €. flawty replays the three steps on a new
+account, reads the shop's own ledger and answers:
+
+```text
+CONFIRMED (refunded_beyond_payment): paid 5000, refunded 6000 in 2 refund(s), in minor units
+```
+
 > **Status: v0.6, early version.** Two rules work end to end: a payment must never be
-> refunded beyond its amount, and a coupon must not be used more often than its limit. For now,
-> flawty only talks to the test shop shipped in this repository.
-> The rest of this vision is on the [roadmap](#roadmap), not in the code yet.
+> refunded beyond its amount, and a coupon must not be used more often than its limit.
+> flawty only talks to test shops on your own machine: the small one in this repository, and
+> [flawty-lab](https://github.com/Kr4v3N/flawty-lab), built on a real open source shop engine.
+> The rest of the vision is on the [roadmap](#roadmap), not in the code yet.
 
 ## The vision
 
@@ -27,28 +36,16 @@ returns a verdict that anyone can recompute, with no AI in the decision.
 The engine is meant to stay independent from any business. The knowledge of a domain belongs
 in a pack: e-commerce first, in depth, then fintech or booking.
 
-## Roadmap
-
-| Step | Status |
-|---|---|
-| Refunds never exceed the payment | **Available in v0.5** |
-| A coupon is not used more often than its limit | **Available in v0.6** |
-| Replay, ledger reading, reports that can be re-checked offline | **Available in v0.5** |
-| MCP server, to plug in an AI agent | **Available in v0.5** |
-| Vulnerable test shop with a repaired mode | **Available in v0.5** |
-| Test on an open source shop that we did not write: [flawty-lab](https://github.com/Kr4v3N/flawty-lab) | **Started**, coupon rule only |
-| More e-commerce rules: single-use tokens, quantities, returned value | Planned |
-| Integration with [Decepticon](https://github.com/BitterSecurity/Decepticon), an autonomous red team agent | Planned |
-| Generic engine with domain packs, then fintech or booking | Planned |
-| Rules suggested by the AI and confirmed by a human | Exploring |
-
-There are no dates: this is a part-time project. Ideas and contributions are welcome, see
-[CONTRIBUTING](CONTRIBUTING.md).
-
 ## How it works today
 
 An agent or a tester suspects a flaw and sends the steps. flawty replays them on a fresh
 account of the test shop, reads the ledger before and after, and applies the rule.
+
+```text
+agent or tester  --steps-->  flawty  --replay-->  test shop
+                               |                      |
+                            verdict  <--no AI--  ledger before and after
+```
 
 ### Verdicts
 
@@ -104,9 +101,8 @@ erases the shop. Stop it with `docker compose -f lab/compose.yaml down`.
 ## Use it from an AI agent
 
 flawty is an MCP server with one tool per rule, `check_refund_limit` and
-`check_coupon_limit`. The agent sends the steps,
-flawty replays them and returns the report. It works with any client that can start an
-MCP server over standard input and output:
+`check_coupon_limit`. The agent sends the steps, flawty replays them and returns the report.
+It works with any client that can start an MCP server over standard input and output:
 
 ```json
 {
@@ -135,10 +131,31 @@ MCP server over standard input and output:
 
 ## Current limits
 
+- No result published here comes from an autonomous AI agent yet: we wrote the example steps.
+- flawty needs a ledger to read. A shop without one needs a small adapter, see
+  [Connect another shop](docs/declaration-format.md#connect-another-shop).
 - `verify` proves that the verdict follows from the recorded data, not that the data is authentic.
 - One payment per run for the refund rule, one currency, steps in sequence, no race conditions.
 - Someone else acting on the same account during a run cannot be told apart. The fresh
   account makes this unlikely, not impossible.
+
+## Roadmap
+
+| Step | Status |
+|---|---|
+| Refunds never exceed the payment | **Available in v0.5** |
+| A coupon is not used more often than its limit | **Available in v0.6** |
+| Replay, ledger reading, reports that can be re-checked offline | **Available in v0.5** |
+| MCP server, to plug in an AI agent | **Available in v0.5** |
+| Vulnerable test shop with a repaired mode | **Available in v0.5** |
+| Test on an open source shop that we did not write: [flawty-lab](https://github.com/Kr4v3N/flawty-lab) | **Started**, coupon rule only |
+| More e-commerce rules: single-use tokens, quantities, returned value | Planned |
+| Integration with [Decepticon](https://github.com/BitterSecurity/Decepticon), an autonomous red team agent | Planned |
+| Generic engine with domain packs, then fintech or booking | Planned |
+| Rules suggested by the AI and confirmed by a human | Exploring |
+
+There are no dates: this is a part-time project. Ideas and contributions are welcome, see
+[CONTRIBUTING](CONTRIBUTING.md).
 
 ## Documentation
 
