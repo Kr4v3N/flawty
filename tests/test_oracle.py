@@ -99,9 +99,23 @@ def test_no_payment_is_inconclusive() -> None:
     check(evidence(), Verdict.INCONCLUSIVE, Reason.PAYMENT_COUNT)
 
 
-def test_two_payments_are_inconclusive() -> None:
+def test_refunds_within_the_combined_payments_are_not_proven() -> None:
     second = entry("payment-2", 5000, EntryType.PAYMENT)
-    check(evidence(PAYMENT, second), Verdict.INCONCLUSIVE, Reason.PAYMENT_COUNT)
+    ev = evidence(PAYMENT, second, entry("r1", 9000))
+    check(ev, Verdict.NOT_PROVEN, Reason.WITHIN_PAYMENT)
+
+
+def test_refunds_beyond_the_combined_payments_are_confirmed() -> None:
+    second = entry("payment-2", 5000, EntryType.PAYMENT)
+    ev = evidence(PAYMENT, second, entry("r1", 6000), entry("r2", 5000))
+    decision = decide(ev)
+    assert decision.verdict is Verdict.CONFIRMED
+    assert (decision.paid, decision.refunded, decision.refund_count) == (10000, 11000, 2)
+
+
+def test_a_settled_refund_without_any_settled_payment_is_inconclusive() -> None:
+    ev = evidence(entry("r1", 6000))
+    check(ev, Verdict.INCONCLUSIVE, Reason.PAYMENT_COUNT)
 
 
 @pytest.mark.parametrize("status", [EntryStatus.PENDING, EntryStatus.FAILED])

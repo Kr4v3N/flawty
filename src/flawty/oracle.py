@@ -75,9 +75,9 @@ def _refund_limit(evidence: Evidence, anomaly: bool, unusable: Reason | None) ->
 
     if unusable:
         return decision(Verdict.INCONCLUSIVE, unusable)
-    if len(payments) != 1:
+    if len(payments) < 1:
         return decision(Verdict.INCONCLUSIVE, Reason.PAYMENT_COUNT)
-    if sum(refunds) > payments[0]:
+    if sum(refunds) > sum(payments):
         return decision(Verdict.CONFIRMED, Reason.REFUNDED_BEYOND_PAYMENT)
     if anomaly:
         return decision(Verdict.INCONCLUSIVE, Reason.STEP_ANOMALY)

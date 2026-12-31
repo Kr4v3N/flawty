@@ -135,7 +135,9 @@ It works with any client that can start an MCP server over standard input and ou
 - flawty needs a ledger to read. A shop without one needs a small adapter, see
   [Connect another shop](docs/declaration-format.md#connect-another-shop).
 - `verify` proves that the verdict follows from the recorded data, not that the data is authentic.
-- One payment per run for the refund rule, one currency, steps in sequence, no race conditions.
+- The refund rule sums all settled payments and all settled refunds. Entries carry no payment
+  link, so an over-refund on one payment that another payment hides in the total is missed.
+- One currency, steps in sequence, no race conditions.
 - Someone else acting on the same account during a run cannot be told apart. The fresh
   account makes this unlikely, not impossible.
 

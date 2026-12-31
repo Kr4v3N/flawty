@@ -32,7 +32,7 @@ A JSON object with 1 to 20 `steps`. See [examples/recipe.json](../examples/recip
 | `capture` | no | `{"name": "field.0.id"}`, a value of the response reused as `${name}` |
 
 flawty manages the account, the session cookie and the token. A recipe cannot set the
-`Cookie` or `Authorization` headers, and must make exactly one payment for the refund rule.
+`Cookie` or `Authorization` headers. For the refund rule it must make at least one payment.
 It must not sign up or log in either: flawty only reads the ledger of the account it created,
 so it would miss what another account does.
 
