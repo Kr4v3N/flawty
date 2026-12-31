@@ -249,3 +249,10 @@ def test_rejected_token_is_never_taken_for_a_business_refusal(target: Declaratio
 
     outcomes, _, _, _ = run(with_token(target), steps(pay), reply)
     assert outcomes == [StepOutcome.TOKEN_UNHANDLED]
+
+
+def test_captured_text_that_cannot_be_encoded_is_blocked(target: Declaration) -> None:
+    outcomes, _, paths, _ = run(
+        target, steps(PAY, REFUND), lambda path: (201, {}, b'{"payment_id": "\\ud800"}')
+    )
+    assert (outcomes[-1], paths) == (StepOutcome.BLOCKED, ["/payments"])

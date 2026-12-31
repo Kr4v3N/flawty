@@ -139,3 +139,15 @@ def test_unreachable_target_is_told_apart_from_a_refused_request() -> None:
     with pytest.raises(GuardError) as error:
         LocalClient(port).request("GET", "//x")
     assert not isinstance(error.value, NoResponse)
+
+
+def test_truncated_response_is_not_a_response() -> None:
+    with recording_server(lambda path: (200, {"Content-Length": "500"}, b"partial")) as server:
+        with pytest.raises(NoResponse):
+            LocalClient(server.port).request("GET", "/")
+
+
+def test_deeply_nested_marker_is_refused() -> None:
+    with recording_server(lambda path: (200, {}, b"[" * 100_000)) as server:
+        with pytest.raises(GuardError, match="not a valkeep lab"):
+            LocalClient(server.port).require_lab()

@@ -69,6 +69,8 @@ class LocalClient:
             content = raw.read(MAX_BODY_BYTES + 1)
             if len(content) > MAX_BODY_BYTES:
                 raise GuardError("response is too large")
+            if raw.length:
+                raise NoResponse("response was cut short")
             return Response(raw.status, tuple(raw.getheaders()), content)
         except (OSError, http.client.HTTPException) as error:
             raise NoResponse(f"request failed: {type(error).__name__}") from error
@@ -80,7 +82,7 @@ class LocalClient:
         response = self.request("GET", LAB_MARKER_PATH)
         try:
             marker = json.loads(response.body)
-        except ValueError:
+        except (ValueError, RecursionError):
             marker = None
         if (
             response.status != 200

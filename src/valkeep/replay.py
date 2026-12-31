@@ -106,7 +106,7 @@ def _run(
         response = session.request(step.method, fill_path(step.path, captured), headers, body)
     except NoResponse:
         return None, StepOutcome.NO_RESPONSE
-    except GuardError:
+    except (GuardError, UnicodeEncodeError):
         return None, StepOutcome.BLOCKED
     if token and _matches(response, token.rejected_status, token.rejected_contains):
         return response, StepOutcome.TOKEN_UNHANDLED

@@ -79,6 +79,8 @@ def _credential(declaration: Declaration) -> str:
     credential = os.environ.get(declaration.credential_env)
     if not credential:
         raise UsageError(f"set the environment variable {declaration.credential_env}")
+    if not (credential.isascii() and credential.isprintable()):
+        raise UsageError(f"{declaration.credential_env}: use only printable ASCII characters")
     return credential
 
 

@@ -49,7 +49,9 @@ def verify_report(text: str) -> Decision:
         raise ReportError(f"not a valid report ({type(error).__name__})") from None
     decision = decide(evidence)
     expected = _conclusion(decision)
-    if json.dumps({key: report.get(key) for key in expected}) != json.dumps(expected):
+    # Compared as text because True equals 1 in Python.
+    found = json.dumps({key: report.get(key) for key in expected}, sort_keys=True)
+    if found != json.dumps(expected, sort_keys=True):
         raise ReportError(
             f"the verdict does not follow from the data, which gives {decision.verdict}"
         )

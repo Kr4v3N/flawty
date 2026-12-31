@@ -41,6 +41,16 @@ def test_missing_credential_is_explained(
     assert "VALKEEP_LAB_LEDGER_TOKEN" in capsys.readouterr().err
 
 
+def test_credential_that_cannot_be_sent_is_explained(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("VALKEEP_LAB_LEDGER_TOKEN", "clé")
+    assert run(1) == 2
+    message = capsys.readouterr().err
+    assert "VALKEEP_LAB_LEDGER_TOKEN" in message
+    assert "clé" not in message
+
+
 def test_missing_file_is_explained(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["verify", "/nonexistent/report.json"]) == 2
     assert "report.json" in capsys.readouterr().err

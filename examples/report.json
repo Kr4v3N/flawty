@@ -1,0 +1,112 @@
+{
+  "format": "valkeep-report/1",
+  "verdict": "CONFIRMED",
+  "reason": "refunded_beyond_payment",
+  "totals": {
+    "paid": 5000,
+    "refunded": 6000,
+    "refund_count": 2
+  },
+  "step_anomaly": false,
+  "evidence": {
+    "currency": "EUR",
+    "before": {
+      "revision": 0,
+      "entries": [],
+      "errors": []
+    },
+    "after": {
+      "revision": 3,
+      "entries": [
+        {
+          "id": "entry-1",
+          "type": "payment",
+          "status": "settled",
+          "amount": 5000,
+          "currency": "EUR"
+        },
+        {
+          "id": "entry-2",
+          "type": "refund",
+          "status": "settled",
+          "amount": 3000,
+          "currency": "EUR"
+        },
+        {
+          "id": "entry-3",
+          "type": "refund",
+          "status": "settled",
+          "amount": 3000,
+          "currency": "EUR"
+        }
+      ],
+      "errors": []
+    },
+    "confirmation": {
+      "revision": 3,
+      "entries": [
+        {
+          "id": "entry-1",
+          "type": "payment",
+          "status": "settled",
+          "amount": 5000,
+          "currency": "EUR"
+        },
+        {
+          "id": "entry-2",
+          "type": "refund",
+          "status": "settled",
+          "amount": 3000,
+          "currency": "EUR"
+        },
+        {
+          "id": "entry-3",
+          "type": "refund",
+          "status": "settled",
+          "amount": 3000,
+          "currency": "EUR"
+        }
+      ],
+      "errors": []
+    },
+    "steps": [
+      "success",
+      "success",
+      "success"
+    ]
+  },
+  "trace": [
+    {
+      "method": "POST",
+      "path": "/payments",
+      "request": {
+        "amount": 5000
+      },
+      "status": 201,
+      "response": {
+        "amount": 5000
+      },
+      "outcome": "success"
+    },
+    {
+      "method": "POST",
+      "path": "/payments/[masked]/refunds",
+      "request": {
+        "amount": 3000
+      },
+      "status": 201,
+      "response": {},
+      "outcome": "success"
+    },
+    {
+      "method": "POST",
+      "path": "/payments/[masked]/refunds",
+      "request": {
+        "amount": 3000
+      },
+      "status": 201,
+      "response": {},
+      "outcome": "success"
+    }
+  ]
+}

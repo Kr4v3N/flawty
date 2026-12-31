@@ -18,7 +18,8 @@ DESCRIPTION = """\
 Check whether a sequence of HTTP steps makes the test shop refund a payment beyond its amount.
 
 The shop is erased and a new account is created and logged in before the steps run. The
-steps must make exactly one payment. Each step is an object:
+steps must make exactly one payment and must not sign up or log in: valkeep only reads the
+ledger of the account it created. Each step is an object:
 - method, path: the path starts with "/", without a host.
 - body: optional JSON value. headers: optional object.
 - success: {"status": 201}, the answer that means the step worked.
