@@ -1,4 +1,5 @@
 import json
+import threading
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
@@ -29,6 +30,9 @@ REFUND = {
 }
 
 
+PLAIN = {"method": "POST", "path": "/plain", "success": {"status": 201}}
+
+
 @pytest.fixture
 def target(target: Declaration) -> Declaration:
     """Most tests here answer every path the same way, so they do without a token."""
@@ -37,6 +41,10 @@ def target(target: Declaration) -> Declaration:
 
 def steps(*items: Any) -> dict[str, Any]:
     return {"steps": list(items)}
+
+
+def together(*items: Any) -> dict[str, Any]:
+    return {"parallel": list(items)}
 
 
 def run(
@@ -76,6 +84,15 @@ def answer(status: int, data: Any) -> Reply:
         steps(REFUND),
         steps(REFUND, PAY),
         steps(PAY, {**REFUND, "path": "${payment}"}),
+        steps(together()),
+        steps(together(PAY)),
+        steps(together(*[PLAIN] * 11)),
+        steps(*[together(*[PLAIN] * 7)] * 3),
+        steps(together(PLAIN, together(PLAIN, PLAIN))),
+        steps({**together(PLAIN, PLAIN), "method": "POST"}),
+        steps({"parallel": 2}),
+        steps(together(PAY, REFUND)),
+        steps(together(PAY, PAY)),
     ],
 )
 def test_invalid_recipe_is_refused_before_any_request(recipe: Any) -> None:
@@ -256,3 +273,79 @@ def test_captured_text_that_cannot_be_encoded_is_blocked(target: Declaration) ->
         target, steps(PAY, REFUND), lambda path: (201, {}, b'{"payment_id": "\\ud800"}')
     )
     assert (outcomes[-1], paths) == (StepOutcome.BLOCKED, ["/payments"])
+
+
+def test_parallel_steps_are_in_flight_at_the_same_time(target: Declaration) -> None:
+    both = threading.Barrier(2, timeout=5)
+
+    def reply(path: str) -> Reply:
+        both.wait()  # Answers only once the two requests have arrived.
+        return answer(201, {})
+
+    outcomes, exchanges, _, _ = run(target, steps(together(PLAIN, PLAIN)), reply)
+    assert outcomes == [StepOutcome.SUCCESS] * 2
+    assert [e.parallel for e in exchanges] == [1, 1]
+
+
+def test_groups_are_numbered_and_other_steps_run_alone(target: Declaration) -> None:
+    recipe = steps(PLAIN, together(PLAIN, PLAIN), together(PLAIN, PLAIN), PLAIN)
+    _, exchanges, _, _ = run(target, recipe, lambda path: answer(201, {}))
+    assert [e.parallel for e in exchanges] == [None, 1, 1, 2, 2, None]
+
+
+def test_every_parallel_outcome_counts_and_an_anomaly_stops_after_the_group(
+    target: Declaration,
+) -> None:
+    def reply(path: str) -> Reply:
+        return answer({"/a": 500, "/b": 409, "/c": 201}[path], {"error": "no"})
+
+    group = together(
+        *(
+            {**PLAIN, "path": p, "refusal": {"status": 409, "contains": "no"}}
+            for p in "/a /b /c".split()
+        )
+    )
+    outcomes, _, paths, _ = run(target, steps(group, PLAIN), reply)
+    assert outcomes == [
+        StepOutcome.UNEXPECTED_RESPONSE,
+        StepOutcome.REFUSED,
+        StepOutcome.SUCCESS,
+    ]
+    assert sorted(paths) == ["/a", "/b", "/c"]
+
+
+def test_values_captured_in_a_group_are_used_after_it(target: Declaration) -> None:
+    def reply(path: str) -> Reply:
+        return answer(201, {"id": path.strip("/")})
+
+    group = together(
+        {**PLAIN, "path": "/a", "capture": {"one": "id"}},
+        {**PLAIN, "path": "/b", "capture": {"two": "id"}},
+    )
+    last = {**PLAIN, "path": "/${one}/${two}"}
+    _, _, paths, _ = run(target, steps(group, last), reply)
+    assert paths[-1] == "/a/b"
+
+
+def test_each_parallel_step_gets_its_own_token_before_any_of_them_leaves(
+    target: Declaration,
+) -> None:
+    tokens = iter(["t1", "t2"])
+
+    def reply(path: str) -> Reply:
+        return answer(200, {"token": next(tokens)}) if path == "/token" else answer(201, {})
+
+    with recording_server(reply) as server:
+        declared = with_token(target)
+        session = Session(LocalClient(server.port), declared)
+        replay(session, parse_recipe(steps(together(PLAIN, PLAIN))), declared)
+    assert server.paths == ["/token", "/token", "/plain", "/plain"]
+    assert sorted(str(h["X-Action-Token"]) for h in server.headers[2:]) == ["t1", "t2"]
+
+
+def test_nothing_leaves_when_one_parallel_step_cannot_be_prepared(target: Declaration) -> None:
+    replies = iter([answer(200, {"token": "t1"}), answer(500, {})])
+    group = steps(together(PLAIN, PLAIN), PLAIN)
+    outcomes, _, paths, _ = run(with_token(target), group, lambda path: next(replies))
+    assert outcomes == [StepOutcome.TOKEN_UNHANDLED]
+    assert paths == ["/token", "/token"]

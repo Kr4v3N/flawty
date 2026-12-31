@@ -47,6 +47,21 @@ def test_run_shows_the_faulty_line(
     assert "charged 100, owed 1500, quantity 1, in minor units" in capsys.readouterr().out
 
 
+def test_race_example_is_confirmed(
+    shop_port: int,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("FLAWTY_LAB_LEDGER_TOKEN", LEDGER_TOKEN)
+    target, recipe = str(EXAMPLES / "target.toml"), str(EXAMPLES / "race-recipe.json")
+    report = tmp_path / "report.json"
+    arguments = ["--target", target, "--recipe", recipe, "--output", str(report)]
+    assert main(["run", "--port", str(shop_port), *arguments]) == 0
+    assert "paid 5000, refunded 10000 in 2 refund(s)" in capsys.readouterr().out
+    assert main(["verify", str(report)]) == 0
+
+
 def test_missing_credential_is_explained(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

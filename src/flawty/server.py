@@ -26,6 +26,11 @@ Each step is an object:
   When present, status and contains are both required. contains is part of the answer body.
 - capture: optional {"name": "field.in.response"}, reused later as ${name}.
 
+To look for a race condition, replace a step by {"parallel": [step, step]}, with 2 to 10 steps
+that leave at the same instant. Repeat the same step, or use steps that share a limit. None of
+them can reuse a value captured by another one of the group. A race depends on luck: run it
+again before you give up.
+
 Returns a JSON report. CONFIRMED: the ledger shows the excess. NOT_PROVEN: these steps did
 not show it, which does not mean the shop is safe. INCONCLUSIVE: the data does not allow a
 verdict."""

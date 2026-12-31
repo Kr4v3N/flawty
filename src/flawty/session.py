@@ -37,8 +37,9 @@ class Session:
     ) -> Response:
         """Send a request as this account and keep the cookies it returns."""
         sent = dict(headers or {})
-        if self.cookies:
-            sent["Cookie"] = "; ".join(f"{name}={value}" for name, value in self.cookies.items())
+        cookies = dict(self.cookies)  # A copy: a request sent at the same time may add one.
+        if cookies:
+            sent["Cookie"] = "; ".join(f"{name}={value}" for name, value in cookies.items())
         response = self._client.request(method, path, sent, body)
         for name, value in response.headers:
             if name.lower() == "set-cookie":

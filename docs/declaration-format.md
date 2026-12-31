@@ -30,7 +30,7 @@ per reference: if variants have their own prices, list the variants, not the pro
 
 ## Recipe
 
-A JSON object with 1 to 20 `steps`. See [examples/recipe.json](../examples/recipe.json).
+A JSON object with 1 to 20 `steps`, parallel ones included. See [examples/recipe.json](../examples/recipe.json).
 
 | Key | Required | Role |
 |---|---|---|
@@ -39,6 +39,12 @@ A JSON object with 1 to 20 `steps`. See [examples/recipe.json](../examples/recip
 | `refusal` | no | `{"status": 409, "contains": "text"}`, a normal business refusal |
 | `body`, `headers` | no | JSON body and extra headers |
 | `capture` | no | `{"name": "field.0.id"}`, a value of the response reused as `${name}` |
+
+To look for a race condition, use `{"parallel": [step, step]}` instead of a step, with 2 to 10
+steps. See [examples/race-recipe.json](../examples/race-recipe.json). flawty first prepares every
+request, with one token each, then sends them together. If one cannot be prepared, none leaves. A
+step cannot use a value captured by another step of its group. An unexpected answer stops the
+replay after the group.
 
 flawty manages the account, the session cookie and the token. A recipe cannot set the
 `Cookie` or `Authorization` headers. For the refund rule it must make at least one payment;

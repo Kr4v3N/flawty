@@ -1,4 +1,4 @@
-"""Runs the recipe, one step after the other, and records a masked trace.
+"""Runs the recipe, step by step or several steps at once, and records a masked trace.
 
 The recipe comes from an untrusted caller. It is checked in full before the
 first request, and it can only describe paths on the declared target.
@@ -6,8 +6,10 @@ first request, and it can only describe paths on the declared target.
 
 import json
 import re
+import threading
 from collections.abc import Mapping
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, replace
 from typing import Any
 
 from flawty.declaration import SESSION_HEADERS, Declaration, TokenSpec
@@ -17,6 +19,7 @@ from flawty.session import Session
 from flawty.template import NAME, fill, fill_path, references
 
 MAX_STEPS = 20
+MAX_PARALLEL = 10
 MAX_STEP_BYTES = 64 * 1024
 MAX_DEPTH = 20
 MAX_CAPTURED_LENGTH = 1024
@@ -44,6 +47,15 @@ class Step:
     headers: Mapping[str, str]
     body: Any
     capture: Mapping[str, str]
+    parallel: int | None = None
+    """Number of the group whose requests leave together. None: the step runs alone."""
+
+
+@dataclass(frozen=True)
+class _Request:
+    path: str
+    headers: dict[str, str]
+    body: bytes | None
 
 
 @dataclass(frozen=True)
@@ -56,6 +68,7 @@ class Exchange:
     status: int | None
     response: dict[str, Any]
     outcome: StepOutcome
+    parallel: int | None
 
 
 def parse_recipe(data: Any) -> tuple[Step, ...]:
@@ -64,12 +77,35 @@ def parse_recipe(data: Any) -> tuple[Step, ...]:
     if not isinstance(items, list) or not 1 <= len(items) <= MAX_STEPS:
         raise RecipeError(f"steps: expected 1 to {MAX_STEPS} steps")
     known: set[str] = set()
-    steps = []
+    steps: list[Step] = []
+    groups = 0
     for number, item in enumerate(items, 1):
-        step = _step(item, known, f"step {number}")
-        known |= step.capture.keys()
-        steps.append(step)
+        where = f"step {number}"
+        if isinstance(item, dict) and "parallel" in item:
+            groups += 1
+            found = _group(item, known, where, groups)
+        else:
+            found = [_step(item, known, where)]
+        known |= {name for step in found for name in step.capture}
+        steps += found
+    if len(steps) > MAX_STEPS:
+        raise RecipeError(f"steps: expected 1 to {MAX_STEPS} steps, parallel ones included")
     return tuple(steps)
+
+
+def _group(data: Any, known: set[str], where: str, number: int) -> list[Step]:
+    items = _object(data, {"parallel"}, where)["parallel"]
+    if not isinstance(items, list) or not 2 <= len(items) <= MAX_PARALLEL:
+        raise RecipeError(f"{where}.parallel: expected 2 to {MAX_PARALLEL} steps")
+    # They leave together, so none can use what another one captures.
+    steps = [
+        replace(_step(item, known, f"{where}.parallel {n}"), parallel=number)
+        for n, item in enumerate(items, 1)
+    ]
+    names = [name for step in steps for name in step.capture]
+    if len(names) != len(set(names)):
+        raise RecipeError(f"{where}.parallel: two steps capture the same name")
+    return steps
 
 
 def replay(
@@ -77,20 +113,59 @@ def replay(
 ) -> tuple[Exchange, ...]:
     """Stop at the first anomaly: later steps would run in an unknown state."""
     captured: dict[str, Any] = {}
-    exchanges = []
-    for step in steps:
-        response, outcome = _run(session, step, captured, declaration.token)
-        exchanges.append(_exchange(step, response, outcome, captured, declaration))
-        if outcome not in (StepOutcome.SUCCESS, StepOutcome.REFUSED):
+    exchanges: list[Exchange] = []
+    for group in _groups(steps):
+        results = _run(session, group, captured, declaration.token)
+        exchanges += [
+            _exchange(step, response, outcome, captured, declaration)
+            for step, response, outcome in results
+        ]
+        if any(o not in (StepOutcome.SUCCESS, StepOutcome.REFUSED) for _, _, o in results):
             break
     return tuple(exchanges)
 
 
+def _groups(steps: tuple[Step, ...]) -> list[list[Step]]:
+    groups: list[list[Step]] = []
+    for step in steps:
+        if step.parallel is not None and groups and groups[-1][0].parallel == step.parallel:
+            groups[-1].append(step)
+        else:
+            groups.append([step])
+    return groups
+
+
 def _run(
-    session: Session, step: Step, captured: dict[str, Any], token: TokenSpec | None
-) -> tuple[Response | None, StepOutcome]:
+    session: Session, steps: list[Step], captured: dict[str, Any], token: TokenSpec | None
+) -> list[tuple[Step, Response | None, StepOutcome]]:
+    """Prepare every request, then send them together. If one is not ready, none leaves."""
+    requests = []
+    for step in steps:
+        request = _prepare(session, step, captured, token)
+        if isinstance(request, StepOutcome):
+            return [(step, None, request)]
+        requests.append(request)
+    start = threading.Barrier(len(steps))
+
+    def send(step: Step, request: _Request) -> Response | StepOutcome:
+        start.wait()
+        return _send(session, step, request)
+
+    with ThreadPoolExecutor(len(steps)) as pool:
+        answers = list(pool.map(send, steps, requests))
+    return [
+        (step, None, answer)
+        if isinstance(answer, StepOutcome)
+        else (step, answer, _judge(step, answer, captured, token))
+        for step, answer in zip(steps, answers, strict=True)
+    ]
+
+
+def _prepare(
+    session: Session, step: Step, captured: Mapping[str, Any], token: TokenSpec | None
+) -> _Request | StepOutcome:
     if references([step.path, step.body, dict(step.headers)]) - captured.keys():
-        return None, StepOutcome.CAPTURE_MISSING
+        return StepOutcome.CAPTURE_MISSING
     headers = {name: str(fill(value, captured)) for name, value in step.headers.items()}
     body = None
     if step.body is not None:
@@ -99,27 +174,39 @@ def _run(
     if token and step.method != "GET":
         fresh = _fresh_token(session, token)
         if fresh is None:
-            return None, StepOutcome.TOKEN_UNHANDLED
+            return StepOutcome.TOKEN_UNHANDLED
         headers = {k: v for k, v in headers.items() if k.lower() != token.header.lower()}
         headers[token.header] = fresh
     try:
-        response = session.request(step.method, fill_path(step.path, captured), headers, body)
+        return _Request(fill_path(step.path, captured), headers, body)
+    except UnicodeEncodeError:
+        return StepOutcome.BLOCKED
+
+
+def _send(session: Session, step: Step, request: _Request) -> Response | StepOutcome:
+    try:
+        return session.request(step.method, request.path, request.headers, request.body)
     except NoResponse:
-        return None, StepOutcome.NO_RESPONSE
+        return StepOutcome.NO_RESPONSE
     except (GuardError, UnicodeEncodeError):
-        return None, StepOutcome.BLOCKED
+        return StepOutcome.BLOCKED
+
+
+def _judge(
+    step: Step, response: Response, captured: dict[str, Any], token: TokenSpec | None
+) -> StepOutcome:
     if token and _matches(response, token.rejected_status, token.rejected_contains):
-        return response, StepOutcome.TOKEN_UNHANDLED
+        return StepOutcome.TOKEN_UNHANDLED
     if response.status == step.success:
         found = _capture(response, step.capture)
         if found is None:
-            return response, StepOutcome.CAPTURE_MISSING
+            return StepOutcome.CAPTURE_MISSING
         captured.update(found)
-        return response, StepOutcome.SUCCESS
+        return StepOutcome.SUCCESS
     refusal = step.refusal
     if refusal and _matches(response, refusal.status, refusal.contains):
-        return response, StepOutcome.REFUSED
-    return response, StepOutcome.UNEXPECTED_RESPONSE
+        return StepOutcome.REFUSED
+    return StepOutcome.UNEXPECTED_RESPONSE
 
 
 def _matches(response: Response, status: int, text: str) -> bool:
@@ -192,6 +279,7 @@ def _exchange(
         status=response.status if response else None,
         response=visible(_json(response.body)) if response else {},
         outcome=outcome,
+        parallel=step.parallel,
     )
 
 

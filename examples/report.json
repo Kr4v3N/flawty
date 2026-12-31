@@ -104,7 +104,8 @@
       "response": {
         "amount": 5000
       },
-      "outcome": "success"
+      "outcome": "success",
+      "parallel": null
     },
     {
       "method": "POST",
@@ -114,7 +115,8 @@
       },
       "status": 201,
       "response": {},
-      "outcome": "success"
+      "outcome": "success",
+      "parallel": null
     },
     {
       "method": "POST",
@@ -124,7 +126,8 @@
       },
       "status": 201,
       "response": {},
-      "outcome": "success"
+      "outcome": "success",
+      "parallel": null
     }
   ]
 }

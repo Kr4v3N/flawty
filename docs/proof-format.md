@@ -10,7 +10,7 @@ A report is a JSON object. See [a real one](../examples/report.json).
 | `totals` | Refund rule: settled payments and refunds, in minor units (cents). Coupon rule: uses and limit. Charge rule: the offending line's recorded and catalogue unit price, and its quantity |
 | `step_anomaly` | Whether a step ended in an unexpected way |
 | `evidence` | Exactly what the verdict is based on |
-| `trace` | Masked HTTP exchanges, for the reader only |
+| `trace` | Masked HTTP exchanges, for the reader only. `parallel` numbers the groups of requests sent together |
 
 `flawty verify` reads `evidence`, recomputes the conclusion and compares. It ignores
 `trace`. Exit code: 0 when the verdict follows from the data, 1 when it does not or when
@@ -93,4 +93,4 @@ Error codes: `unreadable`, `invalid_amount`, `unknown_type`, `unknown_status`,
 
 Step outcomes: `success`, `refused` (a declared business refusal), `unexpected_response`,
 `capture_missing`, `token_unhandled`, `no_response`, `blocked`. The replay stops at the
-first outcome other than `success` and `refused`.
+first outcome other than `success` and `refused`, or after the group when it is a parallel one.
