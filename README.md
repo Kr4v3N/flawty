@@ -16,7 +16,7 @@ account, reads the shop's own ledger and answers:
 CONFIRMED (refunded_beyond_payment): paid 5000, refunded 6000 in 2 refund(s), in minor units
 ```
 
-> **Status: v0.8, early version.** Three rules work end to end: a payment must never be
+> **Status: v0.9, early version.** Three rules work end to end: a payment must never be
 > refunded beyond its amount, a coupon must not be used more often than its limit, and an
 > order line must never be charged below its catalogue price or carry a negative quantity.
 > flawty only talks to test shops on your own machine: the small one in this repository, and
@@ -101,6 +101,18 @@ uv run flawty run --port 8080 --target examples/charge-target.toml --rule charge
 CONFIRMED (charged_below_catalogue): charged 100, owed 1500, quantity 1, in minor units
 ```
 
+A step can also be a group of requests sent at the same instant, to look for a race condition.
+Here, two cancellations of one order leave together, and both are paid:
+
+```bash
+uv run flawty run --port 8080 --target examples/target.toml \
+  --recipe examples/race-recipe.json --output race-report.json
+```
+
+```text
+CONFIRMED (refunded_beyond_payment): paid 5000, refunded 10000 in 2 refund(s), in minor units
+```
+
 Now repair the shop and run the same recipes again. The verdicts become `NOT_PROVEN`:
 
 ```bash
@@ -156,7 +168,14 @@ It works with any client that can start an MCP server over standard input and ou
   correct lines, gets `NOT_PROVEN`: a normal discount looks the same.
 - A catalogue price that changes during a run is ignored, which gives `INCONCLUSIVE`. A price
   changed and then put back during the run is not detected.
-- One currency, steps in sequence, no race conditions.
+- One currency.
+- A race condition depends on luck. `CONFIRMED` is a proof, the money has moved. `NOT_PROVEN`
+  only means that it did not happen this time.
+- The requests of a group share one session. A shop that handles one request at a time per
+  session, as PHP does with its default session files, never shows a race this way, however many
+  times you try. An attacker with two sessions could still succeed.
+- A group needs one token per request. If a new token cancels the previous one, the group ends
+  with `token_unhandled` and trying again does not help.
 - Someone else acting on the same account during a run cannot be told apart. The fresh
   account makes this unlikely, not impossible.
 
@@ -167,6 +186,7 @@ It works with any client that can start an MCP server over standard input and ou
 | Refunds never exceed the payment | **Available in v0.5** |
 | A coupon is not used more often than its limit | **Available in v0.6** |
 | A line is not charged below its catalogue price, nor given a negative quantity | **Available in v0.8** |
+| Several requests at the same instant, to find race conditions | **Available in v0.9** |
 | Replay, ledger reading, reports that can be re-checked offline | **Available in v0.5** |
 | MCP server, to plug in an AI agent | **Available in v0.5** |
 | Vulnerable test shop with a repaired mode | **Available in v0.5** |

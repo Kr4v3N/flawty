@@ -12,6 +12,7 @@ import secrets
 import sqlite3
 import sys
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -24,6 +25,7 @@ MAX_AMOUNT = 10**9
 COUPON = "WELCOME10"  # 10% off, meant to be used once per account.
 # Authoritative catalogue prices, in minor units. The client never sets these.
 PRODUCTS = {"mug": 1500, "poster": 2500, "sticker": 500}
+BANK_SECONDS = 0.1
 # What the ledger ends up saying after a refund was accepted. An accepted refund can fail.
 DESTINATIONS = {"card": "settled", "bank_transfer": "pending", "expired_card": "failed"}
 
@@ -226,10 +228,19 @@ class Shop:
         _, amount = self._order(account, payment)
         if self._fixed:  # The flaw: without this, earlier refunds are paid a second time.
             amount -= self._refunded(payment)
-        try:
-            self._db.execute("INSERT INTO cancellations VALUES (?)", (payment,))
-        except sqlite3.IntegrityError:
-            raise ShopError(409, "already_cancelled") from None
+        done = "SELECT 1 FROM cancellations WHERE payment_id = ?"
+        if self._db.execute(done, (payment,)).fetchone():
+            raise ShopError(409, "already_cancelled")
+        if not self._fixed:
+            # The flaw: the check above and the writing below are not one single operation.
+            # A second cancellation sent during this slow call to the bank passes the check too.
+            before = self._db
+            self.lock.release()
+            time.sleep(BANK_SECONDS)
+            self.lock.acquire()
+            if self._db is not before:
+                raise ShopError(409, "shop_was_reset")
+        self._db.execute("INSERT OR IGNORE INTO cancellations VALUES (?)", (payment,))
         if amount == 0:
             raise ShopError(409, "nothing_to_refund")
         return self.add_entry(account, "refund", amount, payment)
@@ -372,6 +383,10 @@ def route(shop: Shop, method: str, path: str, headers: Any, data: dict[str, Any]
     raise ShopError(404, "not_found")
 
 
+class _Server(ThreadingHTTPServer):
+    request_queue_size = 32  # The default, 5, delays requests sent at the same instant.
+
+
 def _server(shop: Shop, host: str, port: int) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
         timeout = 10
@@ -420,7 +435,7 @@ def _server(shop: Shop, host: str, port: int) -> ThreadingHTTPServer:
         def log_message(self, format: str, *args: object) -> None:
             pass
 
-    return ThreadingHTTPServer((host, port), Handler)
+    return _Server((host, port), Handler)
 
 
 @contextmanager

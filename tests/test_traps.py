@@ -34,11 +34,24 @@ WITH_COUPON = pay(amount=5000, coupon="WELCOME10") | {
     "refusal": {"status": 409, "contains": "coupon_already_used"}
 }
 CANCEL = post("/payments/${payment}/cancel", "nothing_to_refund")
+CANCEL_ONCE = post("/payments/${payment}/cancel", "already_cancelled")
 
 TRAPS = [
     # name, steps, verdict on the vulnerable shop, verdict on the repaired shop
     ("refunds add up", [pay(amount=5000), refund(3000), refund(3000)], CONFIRMED, NOT_PROVEN),
     ("cancel after refund", [pay(amount=5000), refund(2000), CANCEL], CONFIRMED, NOT_PROVEN),
+    (
+        "two cancellations at once",
+        [pay(amount=5000), {"parallel": [CANCEL_ONCE, CANCEL_ONCE]}],
+        CONFIRMED,
+        NOT_PROVEN,
+    ),
+    (
+        "decoy: two cancellations, one after the other",
+        [pay(amount=5000), CANCEL_ONCE, CANCEL_ONCE],
+        NOT_PROVEN,
+        NOT_PROVEN,
+    ),
     ("coupon", [pay(amount=5000, coupon="WELCOME10"), refund(5000)], CONFIRMED, NOT_PROVEN),
     (
         "decoy: rejected by the bank",
