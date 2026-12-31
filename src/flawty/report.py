@@ -92,8 +92,11 @@ def _evidence(data: Any, version: str) -> Evidence:
     keys = {"rule", "currency", "coupon_limits", "before", "after", "confirmation", "steps"}
     has_charge = version == FORMAT
     _expect_keys(data, keys | {"catalogue"} if has_charge else keys)
+    rule = Rule(data["rule"])
+    if rule is Rule.CHARGE_INTEGRITY and not has_charge:
+        raise ValueError("this format has no charge rule")
     return Evidence(
-        rule=Rule(data["rule"]),
+        rule=rule,
         currency=_match(data["currency"], r"[A-Z]{3}"),
         coupon_limits=_coupon_limits(data["coupon_limits"]),
         before=_snapshot(data["before"], has_charge),

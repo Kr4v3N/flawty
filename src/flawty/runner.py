@@ -52,6 +52,10 @@ def run_trial(
     trace = replay(session, steps, declaration)
     after = ledger.read()
     time.sleep(settle_seconds)
+    confirmation = ledger.read()
+    # A price that moved during the trial cannot say what an order should have cost.
+    final = ledger.read_catalogue() if charge else {}
+    catalogue = {name: price for name, price in catalogue.items() if final.get(name) == price}
     evidence = Evidence(
         rule=rule,
         currency=declaration.currency,
@@ -60,7 +64,7 @@ def run_trial(
         },
         before=before,
         after=after,
-        confirmation=ledger.read(),
+        confirmation=confirmation,
         steps=tuple(exchange.outcome for exchange in trace),
         catalogue=catalogue,
     )

@@ -4,7 +4,7 @@ A report is a JSON object. See [a real one](../examples/report.json).
 
 | Key | Content |
 |---|---|
-| `format` | `flawty-report/3`. An older `flawty-report/2` report still verifies |
+| `format` | `flawty-report/3`. An older `flawty-report/2` report can still be checked. The current rules apply: a refund report of 0.6 or earlier with several payments, or a 0.8.0 charge report with a free or uncatalogued line, may no longer match |
 | `rule` | `refund_limit`, `coupon_limit` or `charge_integrity` |
 | `verdict`, `reason` | The conclusion |
 | `totals` | Refund rule: settled payments and refunds, in minor units (cents). Coupon rule: uses and limit. Charge rule: the offending line's recorded and catalogue unit price, and its quantity |
@@ -18,7 +18,7 @@ the report is malformed, 2 when the file cannot be read.
 
 ## Decision rules
 
-The first line that matches gives the verdict. Lines 1 to 3 are common to both rules.
+The first line that matches gives the verdict. Lines 1 to 3 are common to all rules.
 
 ### Refund rule
 
@@ -54,10 +54,10 @@ The limit comes from the operator's declaration, never from the agent.
 
 | # | Situation | Verdict | `reason` |
 |---|---|---|---|
-| 4 | A settled line has a negative quantity | `CONFIRMED` | `negative_quantity` |
-| 5 | A settled line is charged below its catalogue price | `CONFIRMED` | `charged_below_catalogue` |
+| 4 | A settled line has a negative quantity of a product with a catalogue price | `CONFIRMED` | `negative_quantity` |
+| 5 | A settled line, with a quantity above zero, is charged below its catalogue price | `CONFIRMED` | `charged_below_catalogue` |
 | 6 | A settled payment carries no line | `INCONCLUSIVE` | `no_line_data` |
-| 7 | A line's product has no catalogue price | `INCONCLUSIVE` | `missing_catalogue` |
+| 7 | A line's product has no catalogue price, or its price changed during the trial | `INCONCLUSIVE` | `missing_catalogue` |
 | 8 | A payment is still pending | `INCONCLUSIVE` | `payment_pending` |
 | 9 | A step ended in an unexpected way | `INCONCLUSIVE` | `step_anomaly` |
 | 10 | None of the above | `NOT_PROVEN` | `within_charge` |
@@ -68,6 +68,10 @@ recorded unit price to the authoritative catalogue price, never the order total,
 shipping and order-level discounts never trigger it. This assumes the line's `unit_price` is
 the undiscounted price on the same tax basis as the catalogue: a genuine per-line discount
 written into `unit_price` would read as a flaw, so a shop that does this is out of scope.
+So is a shop that records an exchange as a negative quantity of the returned product.
+
+The rule does not compare the amount paid with the sum of the lines. A payment smaller than its
+lines looks the same whether the shop gave a discount or trusted a total sent by the client.
 
 ## Evidence
 
@@ -80,7 +84,8 @@ written into `unit_price` would read as a flaw, so a shop that does this is out 
   quantity); other entries carry an empty list.
 - `steps`: the outcome of each step that ran.
 - `catalogue`: for the charge rule, the authoritative unit price per product, read apart
-  from any order. Product identifiers are replaced by neutral names (`product-1`). Empty for
+  from any order, once before the steps and once after. A price that differs is left out.
+  Product identifiers are replaced by neutral names (`product-1`). Empty for
   the other rules.
 
 Error codes: `unreadable`, `invalid_amount`, `unknown_type`, `unknown_status`,

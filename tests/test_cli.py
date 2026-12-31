@@ -33,6 +33,20 @@ def test_run_then_verify(
     assert "does not follow" in capsys.readouterr().err
 
 
+def test_run_shows_the_faulty_line(
+    shop_port: int,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("FLAWTY_LAB_LEDGER_TOKEN", LEDGER_TOKEN)
+    target, recipe = str(EXAMPLES / "charge-target.toml"), str(EXAMPLES / "charge-recipe.json")
+    arguments = ["run", "--port", str(shop_port), "--target", target, "--recipe", recipe]
+    output = ["--rule", "charge_integrity", "--output", str(tmp_path / "report.json")]
+    assert main(arguments + output) == 0
+    assert "charged 100, owed 1500, quantity 1, in minor units" in capsys.readouterr().out
+
+
 def test_missing_credential_is_explained(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

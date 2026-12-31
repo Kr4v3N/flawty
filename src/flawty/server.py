@@ -55,8 +55,8 @@ Check whether a sequence of HTTP steps makes the test shop charge a line below i
 
 The steps place and pay one or more orders. The rule compares each settled line's recorded
 unit price to the authoritative catalogue price the operator declared, and flags a line
-charged below it or carrying a quantity of zero or less. Order totals, tax and shipping are
-never used.
+charged below it or carrying a negative quantity. Order totals, tax and shipping are never
+used. The steps must not change a price: a price that moved proves nothing.
 """
     + STEPS_DESCRIPTION
 )
