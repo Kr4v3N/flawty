@@ -30,6 +30,13 @@ class Call:
 
 
 @dataclass(frozen=True)
+class LineFields:
+    product: str
+    unit_price: str
+    quantity: str
+
+
+@dataclass(frozen=True)
 class LedgerFields:
     id: str
     type: str
@@ -37,6 +44,23 @@ class LedgerFields:
     amount: str
     currency: str
     coupon: str | None = None
+    lines: str | None = None
+    """Key on a payment row holding its list of order lines."""
+    line: LineFields | None = None
+    """Field names inside one order line."""
+
+
+@dataclass(frozen=True)
+class CatalogueFields:
+    product: str
+    price: str
+
+
+@dataclass(frozen=True)
+class CatalogueSpec:
+    path: str
+    products: str
+    fields: CatalogueFields
 
 
 @dataclass(frozen=True)
@@ -71,6 +95,8 @@ class Declaration:
     token: TokenSpec | None = None
     coupons: Mapping[str, int] = field(default_factory=dict)
     """How many payments of one account may use each coupon."""
+    catalogue: CatalogueSpec | None = None
+    """Authoritative product prices, read apart from any order."""
 
 
 def parse_declaration(text: str) -> Declaration:
@@ -91,9 +117,19 @@ def parse_declaration(text: str) -> Declaration:
         safe_segments=trace.texts("safe_segments"),
         token=_token(root.table("token")) if root.has("token") else None,
         coupons=root.limits("coupons") if root.has("coupons") else {},
+        catalogue=_catalogue(root.table("catalogue")) if root.has("catalogue") else None,
     )
     if declaration.coupons and declaration.ledger.fields.coupon is None:
         raise DeclarationError("ledger.fields.coupon: required when coupons are declared")
+    charge_parts = (
+        declaration.ledger.fields.lines is not None,
+        declaration.ledger.fields.line is not None,
+        declaration.catalogue is not None,
+    )
+    if any(charge_parts) and not all(charge_parts):
+        raise DeclarationError(
+            "ledger.fields.lines, ledger.fields.line and [catalogue] must be declared together"
+        )
     for table in (root, account, trace):
         table.finish()
     return declaration
@@ -174,6 +210,8 @@ def _ledger(table: _Table) -> LedgerSpec:
         fields=LedgerFields(
             **{name: fields.text(name) for name in ("id", "type", "status", "amount", "currency")},
             coupon=fields.text("coupon") if fields.has("coupon") else None,
+            lines=fields.text("lines") if fields.has("lines") else None,
+            line=_line_fields(fields.table("line")) if fields.has("line") else None,
         ),
         types=table.mapping("types", EntryType),
         statuses=table.mapping("statuses", EntryStatus),
@@ -181,6 +219,26 @@ def _ledger(table: _Table) -> LedgerSpec:
     fields.finish()
     table.finish()
     _check_references(spec.path, ("username",), table.prefix)
+    _check_target("GET", spec.path, table.prefix)
+    return spec
+
+
+def _line_fields(table: _Table) -> LineFields:
+    spec = LineFields(**{name: table.text(name) for name in ("product", "unit_price", "quantity")})
+    table.finish()
+    return spec
+
+
+def _catalogue(table: _Table) -> CatalogueSpec:
+    fields = table.table("fields")
+    spec = CatalogueSpec(
+        path=table.text("path"),
+        products=table.text("products"),
+        fields=CatalogueFields(product=fields.text("product"), price=fields.text("price")),
+    )
+    fields.finish()
+    table.finish()
+    _check_references(spec.path, (), table.prefix)
     _check_target("GET", spec.path, table.prefix)
     return spec
 

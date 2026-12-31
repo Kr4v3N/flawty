@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {
+      "method": "POST",
+      "path": "/orders",
+      "body": { "items": [ { "sku": "mug", "quantity": 1, "unit_price": 100 } ] },
+      "success": { "status": 201 }
+    }
+  ]
+}

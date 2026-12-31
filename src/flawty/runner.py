@@ -33,6 +33,8 @@ def run_trial(
     """The target is erased first, so its identity is checked before anything else."""
     if rule is Rule.COUPON_LIMIT and not declaration.coupons:
         raise SetupError("the target declaration has no coupons to check")
+    if rule is Rule.CHARGE_INTEGRITY and declaration.catalogue is None:
+        raise SetupError("the target declaration has no catalogue to check charges against")
     client = LocalClient(port)
     client.require_lab()
     reset = declaration.reset
@@ -44,6 +46,7 @@ def run_trial(
     session = Session(client, declaration)
     session.open()
     ledger = LedgerReader(client, declaration, credential, session.username)
+    catalogue = ledger.read_catalogue()
     before = ledger.read()
     trace = replay(session, steps, declaration)
     after = ledger.read()
@@ -58,5 +61,6 @@ def run_trial(
         after=after,
         confirmation=ledger.read(),
         steps=tuple(exchange.outcome for exchange in trace),
+        catalogue=catalogue,
     )
     return Trial(evidence, decide(evidence), trace)
