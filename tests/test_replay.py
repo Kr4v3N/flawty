@@ -500,6 +500,7 @@ def test_each_token_is_asked_by_the_session_that_uses_it(target: Declaration) ->
     [
         ("s=1", "s=1"),  # The first session again.
         ("s=1", "s=2", "s=2"),  # The second session again.
+        ("s=1", "s=2", "s=1"),  # The first one again, after another one.
     ],
 )
 def test_nothing_leaves_when_a_login_gives_a_session_already_used(

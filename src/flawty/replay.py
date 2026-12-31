@@ -158,13 +158,11 @@ def _sessions(main: Session, steps: list[Step]) -> list[Session] | StepOutcome:
             sessions.append(main.again())
     except (SetupError, GuardError):
         return StepOutcome.SESSION_UNAVAILABLE
-    # A fresh login that only returns cookies an earlier session already holds is not a
-    # distinct session: the shop ignored it, and a race between the two would prove nothing.
-    seen = dict(main.cookies)
-    for fresh in sessions[1:]:
-        if fresh.cookies and all(seen.get(name) == value for name, value in fresh.cookies.items()):
+    # A login that only gives cookies held by an earlier session did not open a new one.
+    # The earlier session may hold more: the shop can add some after the login.
+    for number, fresh in enumerate(sessions[1:], 1):
+        if any(fresh.cookies.items() <= held.cookies.items() for held in sessions[:number]):
             return StepOutcome.SESSION_UNAVAILABLE
-        seen.update(fresh.cookies)
     return sessions
 
 

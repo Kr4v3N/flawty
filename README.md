@@ -175,7 +175,9 @@ It works with any client that can start an MCP server over standard input and ou
   time per session, as PHP does with its default session files, never shows a race this way.
   Add `"separate_sessions": true` to the group and each request logs in again as the same
   account, like an attacker on two devices. A shop that drops the older session at each login,
-  or hands back the same one, then gives `session_unavailable`, so `INCONCLUSIVE`.
+  or hands back the same one, usually gives `INCONCLUSIVE`. flawty cannot tell which cookie
+  is the session: if the shop hands back the same session with another cookie that changed, the
+  reuse is not seen and the group may give `NOT_PROVEN`.
 - A group needs one token per request. If a new token cancels the previous one, the group ends
   with `token_unhandled` and trying again does not help.
 - Someone else acting on the same account during a run cannot be told apart. The fresh

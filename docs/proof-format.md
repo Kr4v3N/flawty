@@ -92,6 +92,6 @@ Error codes: `unreadable`, `invalid_amount`, `unknown_type`, `unknown_status`,
 `wrong_currency`, `invalid_coupon`, `missing_revision`.
 
 Step outcomes: `success`, `refused` (a declared business refusal), `unexpected_response`,
-`capture_missing`, `token_unhandled`, `session_unavailable` (a separate login for a
-simultaneous step failed or did not open a distinct session), `no_response`, `blocked`. The replay stops at the
-first outcome other than `success` and `refused`, or after the group when it is a parallel one.
+`capture_missing`, `token_unhandled`, `session_unavailable` (a separate login failed or did not
+open a distinct session), `no_response`, `blocked`. The replay stops at the first outcome other
+than `success` and `refused`, or after the group when it is a parallel one.
