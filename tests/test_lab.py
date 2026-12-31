@@ -1,9 +1,11 @@
 import json
+import re
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
 
+import lab.shop
 from lab.shop import running_shop
 from valkeep.guard import LocalClient, Response
 
@@ -201,3 +203,18 @@ def test_action_token_works_once_and_only_for_its_account(shop: Shopper) -> None
     own = shop.token()
     assert pay(own) == (201, None)
     assert pay(own) == (403, "invalid_token")
+
+
+def test_only_known_pictures_are_served(shop: Shopper, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(lab.shop.PICTURES, "/images/test.webp", b"picture")
+    response = shop.client.request("GET", "/images/test.webp")
+    assert (response.status, response.body) == (200, b"picture")
+    assert response.header("Content-Type") == "image/webp"
+    for path in ("/images/missing.webp", "/images/../shop.py", "/images/%2e%2e/shop.py"):
+        assert shop.client.request("GET", path).status == 404
+
+
+def test_every_picture_of_the_page_exists(shop: Shopper) -> None:
+    page = shop.client.request("GET", "/").body.decode()
+    pictures = set(re.findall(r'src="(/images/[^"]+)"', page))
+    assert pictures == set(lab.shop.PICTURES)

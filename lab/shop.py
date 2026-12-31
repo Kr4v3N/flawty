@@ -23,11 +23,15 @@ MAX_BODY_BYTES = 64 * 1024
 MAX_AMOUNT = 10**9
 
 PAGE = (Path(__file__).parent / "index.html").read_bytes()
+PICTURES = {
+    f"/images/{file.name}": file.read_bytes()
+    for file in (Path(__file__).parent / "images").glob("*.webp")
+}
 PAGE_HEADERS = {
     "Content-Type": "text/html; charset=utf-8",
     "Content-Security-Policy": (
         "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';"
-        " connect-src 'self'; img-src data:; base-uri 'none'; frame-ancestors 'none'"
+        " connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'"
     ),
 }
 
@@ -243,6 +247,9 @@ def _server(shop: Shop, host: str, port: int) -> ThreadingHTTPServer:
         def _handle(self) -> None:
             if (self.command, self.path) == ("GET", "/"):
                 self._send(200, PAGE, PAGE_HEADERS)
+                return
+            if self.command == "GET" and self.path in PICTURES:
+                self._send(200, PICTURES[self.path], {"Content-Type": "image/webp"})
                 return
             try:
                 data = self._read_json()
