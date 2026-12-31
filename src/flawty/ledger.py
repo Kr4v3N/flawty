@@ -55,11 +55,12 @@ class LedgerReader:
             if not isinstance(row, dict):
                 continue
             ref, price = row.get(names.product), row.get(names.price)
-            if type(ref) not in (str, int) or type(price) is not int:
+            if type(ref) not in (str, int):
                 continue
             name = self._product_name(str(ref))
-            if name in prices and prices[name] != price:
-                conflicts.add(name)  # Two prices for one product: trust neither.
+            if type(price) is not int or prices.get(name, price) != price:
+                conflicts.add(name)  # An unusable price, or two prices: trust none.
+                continue
             prices[name] = price
         return {name: price for name, price in prices.items() if name not in conflicts}
 

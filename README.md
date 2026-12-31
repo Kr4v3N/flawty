@@ -152,6 +152,10 @@ It works with any client that can start an MCP server over standard input and ou
   link, so an over-refund on one payment that another payment hides in the total is missed.
 - The charge rule assumes a line's recorded unit price is undiscounted and on the catalogue's
   tax basis. A shop that writes a genuine per-line discount into the unit price is out of scope.
+- The charge rule ignores the amount paid. A shop that trusts a total sent by the client, with
+  correct lines, gets `NOT_PROVEN`: a normal discount looks the same.
+- A catalogue price that changes during a run is ignored, which gives `INCONCLUSIVE`. A price
+  changed and then put back during the run is not detected.
 - One currency, steps in sequence, no race conditions.
 - Someone else acting on the same account during a run cannot be told apart. The fresh
   account makes this unlikely, not impossible.
@@ -166,7 +170,7 @@ It works with any client that can start an MCP server over standard input and ou
 | Replay, ledger reading, reports that can be re-checked offline | **Available in v0.5** |
 | MCP server, to plug in an AI agent | **Available in v0.5** |
 | Vulnerable test shop with a repaired mode | **Available in v0.5** |
-| Test on an open source shop that we did not write: [flawty-lab](https://github.com/Kr4v3N/flawty-lab) | **Started**, coupon rule only |
+| Test on an open source shop that we did not write: [flawty-lab](https://github.com/Kr4v3N/flawty-lab) | **Started**, coupon and charge rules |
 | More e-commerce rules: single-use tokens, returned value | Planned |
 | Integration with [Decepticon](https://github.com/BitterSecurity/Decepticon), an autonomous red team agent | Planned |
 | Generic engine with domain packs, then fintech or booking | Planned |

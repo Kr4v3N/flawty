@@ -7,7 +7,7 @@ from typing import Any
 import anyio
 from mcp import Client, StdioServerParameters
 
-from flawty.declaration import Declaration
+from flawty.declaration import Declaration, parse_declaration
 from flawty.report import verify_report
 from flawty.server import COUPON_DESCRIPTION, REFUND_DESCRIPTION, build_server
 from tests.conftest import LEDGER_TOKEN
@@ -45,6 +45,22 @@ def test_coupon_tool_applies_the_coupon_rule(shop_port: int, target: Declaration
     failed, text = call(server, {"steps": COUPON_STEPS}, "check_coupon_limit")
     assert not failed
     assert verify_report(text).reason == "coupon_used_beyond_limit"
+
+
+def test_charge_tool_applies_the_charge_rule(shop_port: int) -> None:
+    target = parse_declaration((EXAMPLES / "charge-target.toml").read_text())
+    steps = json.loads((EXAMPLES / "charge-recipe.json").read_text())["steps"]
+    server = build_server(shop_port, target, LEDGER_TOKEN)
+    failed, text = call(server, {"steps": steps}, "check_charge_integrity")
+    assert not failed
+    assert verify_report(text).reason == "charged_below_catalogue"
+
+
+def test_charge_tool_needs_a_catalogue(shop_port: int, target: Declaration) -> None:
+    server = build_server(shop_port, target, LEDGER_TOKEN)
+    failed, text = call(server, {"steps": STEPS}, "check_charge_integrity")
+    assert failed
+    assert "no catalogue" in text
 
 
 def test_invalid_recipe_is_explained_to_the_agent(shop_port: int, target: Declaration) -> None:

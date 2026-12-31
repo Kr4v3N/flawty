@@ -158,11 +158,12 @@ def _charge_integrity(evidence: Evidence, anomaly: bool, unusable: Reason | None
     if unusable:
         return decision(Verdict.INCONCLUSIVE, unusable)
     # Money distorted is a fact, whatever else is missing: the CONFIRMED checks come first.
-    negative = [line for line in lines if line.quantity < 0]
+    # A negative line outside the catalogue may be a voucher, so it falls to missing_catalogue.
+    negative = [line for line in lines if line.quantity < 0 and price(line) is not None]
     if negative:
         return decision(Verdict.CONFIRMED, Reason.NEGATIVE_QUANTITY, negative[0])
     priced = [(line, p) for line in lines if (p := price(line)) is not None]
-    under = [(line, p) for line, p in priced if line.unit_price < p]
+    under = [(line, p) for line, p in priced if line.quantity > 0 and line.unit_price < p]
     if under:
         worst, _ = min(under, key=lambda pair: pair[0].unit_price - pair[1])
         return decision(Verdict.CONFIRMED, Reason.CHARGED_BELOW_CATALOGUE, worst)

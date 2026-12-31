@@ -78,6 +78,17 @@ def test_a_zero_quantity_line_at_the_catalogue_price_is_not_proven() -> None:
     check(evidence(payment(line(quantity=0))), Verdict.NOT_PROVEN, Reason.WITHIN_CHARGE)
 
 
+def test_a_free_line_with_a_zero_quantity_is_not_an_underpayment() -> None:
+    free = line(unit_price=0, quantity=0)
+    check(evidence(payment(line(), free)), Verdict.NOT_PROVEN, Reason.WITHIN_CHARGE)
+
+
+def test_a_negative_line_that_is_not_a_product_is_inconclusive() -> None:
+    # Some shops write a voucher this way: one line, not in the catalogue, taken off the order.
+    voucher = line(product="product-2", unit_price=500, quantity=-1)
+    check(evidence(payment(line(), voucher)), Verdict.INCONCLUSIVE, Reason.MISSING_CATALOGUE)
+
+
 def test_a_negative_unit_price_is_confirmed() -> None:
     check(
         evidence(payment(line(unit_price=-100))),

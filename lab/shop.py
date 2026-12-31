@@ -175,7 +175,7 @@ class Shop:
         lines, total = [], 0
         for item in items:
             sku, quantity, given = _line(item)
-            # The flaw: without _fixed, a zero or negative quantity goes through.
+            # The flaw: without _fixed, a negative quantity goes through. So does a harmless zero.
             if self._fixed and quantity <= 0:
                 raise ShopError(409, "invalid_quantity")
             # The flaw: without _fixed, the shop trusts a price the client supplied.

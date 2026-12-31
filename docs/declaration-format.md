@@ -25,7 +25,8 @@ payment that holds its order lines), a `[ledger.fields.line]` table (`product`, 
 `quantity`), and a `[catalogue]` section. flawty reads the catalogue apart from any order and
 compares each settled line's recorded `unit_price` to it. The two prices must be on the same
 basis: undiscounted and with the same tax treatment. A genuine per-line discount written into
-`unit_price` is out of scope. See [examples/charge-target.toml](../examples/charge-target.toml).
+`unit_price` is out of scope. The catalogue must be in the currency of the ledger, with one price
+per reference: if variants have their own prices, list the variants, not the product. See [examples/charge-target.toml](../examples/charge-target.toml).
 
 ## Recipe
 

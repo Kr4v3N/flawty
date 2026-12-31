@@ -55,9 +55,9 @@ class Line:
     product: str
     """Neutral name of a declared product, keyed into the catalogue."""
     unit_price: int
-    """Minor units the order recorded for one unit. Zero or more."""
+    """Minor units the order recorded for one unit. A negative one is read, and is a flaw."""
     quantity: int
-    """Units ordered. A sound order never lists zero or fewer."""
+    """Units ordered. A sound order never lists fewer than zero."""
 
 
 @dataclass(frozen=True)
@@ -95,4 +95,6 @@ class Evidence:
     """Second reading after the trial, to detect a ledger that is still moving."""
     steps: tuple[StepOutcome, ...]
     catalogue: Mapping[str, int] = field(default_factory=dict)
-    """Authoritative unit price per product, read apart from the order."""
+    """Authoritative unit price per product, read apart from the order.
+
+    Only the prices that were the same before and after the steps."""
