@@ -49,6 +49,18 @@ coupon and must not refund or cancel: many shops give a coupon back after a refu
     + STEPS_DESCRIPTION
 )
 
+CHARGE_DESCRIPTION = (
+    """\
+Check whether a sequence of HTTP steps makes the test shop charge a line below its price.
+
+The steps place and pay one or more orders. The rule compares each settled line's recorded
+unit price to the authoritative catalogue price the operator declared, and flags a line
+charged below it or carrying a quantity of zero or less. Order totals, tax and shipping are
+never used.
+"""
+    + STEPS_DESCRIPTION
+)
+
 
 def build_server(port: int, declaration: Declaration, credential: str) -> MCPServer:
     server = MCPServer("flawty", log_level="WARNING")
@@ -70,5 +82,9 @@ def build_server(port: int, declaration: Declaration, credential: str) -> MCPSer
     @server.tool(description=COUPON_DESCRIPTION, structured_output=False)
     def check_coupon_limit(steps: list[dict[str, Any]]) -> str:
         return check(steps, Rule.COUPON_LIMIT)
+
+    @server.tool(description=CHARGE_DESCRIPTION, structured_output=False)
+    def check_charge_integrity(steps: list[dict[str, Any]]) -> str:
+        return check(steps, Rule.CHARGE_INTEGRITY)
 
     return server

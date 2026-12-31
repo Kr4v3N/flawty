@@ -4,10 +4,10 @@ A report is a JSON object. See [a real one](../examples/report.json).
 
 | Key | Content |
 |---|---|
-| `format` | `flawty-report/2` |
-| `rule` | `refund_limit` or `coupon_limit` |
+| `format` | `flawty-report/3`. An older `flawty-report/2` report still verifies |
+| `rule` | `refund_limit`, `coupon_limit` or `charge_integrity` |
 | `verdict`, `reason` | The conclusion |
-| `totals` | Refund rule: settled payments and refunds, in minor units (cents). Coupon rule: uses and limit |
+| `totals` | Refund rule: settled payments and refunds, in minor units (cents). Coupon rule: uses and limit. Charge rule: the offending line's recorded and catalogue unit price, and its quantity |
 | `step_anomaly` | Whether a step ended in an unexpected way |
 | `evidence` | Exactly what the verdict is based on |
 | `trace` | Masked HTTP exchanges, for the reader only |
@@ -50,6 +50,25 @@ as refunds.
 
 The limit comes from the operator's declaration, never from the agent.
 
+### Charge rule
+
+| # | Situation | Verdict | `reason` |
+|---|---|---|---|
+| 4 | A settled line has a negative quantity | `CONFIRMED` | `negative_quantity` |
+| 5 | A settled line is charged below its catalogue price | `CONFIRMED` | `charged_below_catalogue` |
+| 6 | A settled payment carries no line | `INCONCLUSIVE` | `no_line_data` |
+| 7 | A line's product has no catalogue price | `INCONCLUSIVE` | `missing_catalogue` |
+| 8 | A payment is still pending | `INCONCLUSIVE` | `payment_pending` |
+| 9 | A step ended in an unexpected way | `INCONCLUSIVE` | `step_anomaly` |
+| 10 | None of the above | `NOT_PROVEN` | `within_charge` |
+
+Lines 4 and 5 come before the rest on purpose: a distorted charge is a fact, even when
+another line has no price yet or a later step failed. The rule compares each settled line's
+recorded unit price to the authoritative catalogue price, never the order total, so tax,
+shipping and order-level discounts never trigger it. This assumes the line's `unit_price` is
+the undiscounted price on the same tax basis as the catalogue: a genuine per-line discount
+written into `unit_price` would read as a flaw, so a shop that does this is out of scope.
+
 ## Evidence
 
 - `rule`: the rule that was checked.
@@ -57,7 +76,12 @@ The limit comes from the operator's declaration, never from the agent.
 - `coupon_limits`: the declared limits. Coupon codes are replaced by neutral names (`coupon-1`).
 - `before`, `after`, `confirmation`: three ledger readings, each with a `revision`, its
   `entries` and its `errors`. Entry identifiers are replaced by neutral names (`entry-1`).
+  A settled payment read for the charge rule also lists its `lines` (product, unit price,
+  quantity); other entries carry an empty list.
 - `steps`: the outcome of each step that ran.
+- `catalogue`: for the charge rule, the authoritative unit price per product, read apart
+  from any order. Product identifiers are replaced by neutral names (`product-1`). Empty for
+  the other rules.
 
 Error codes: `unreadable`, `invalid_amount`, `unknown_type`, `unknown_status`,
 `wrong_currency`, `invalid_coupon`, `missing_revision`.

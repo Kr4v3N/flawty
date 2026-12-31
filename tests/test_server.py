@@ -23,7 +23,11 @@ def call(
     async def talk() -> tuple[bool, str]:
         async with Client(server) as client:
             tools = (await client.list_tools()).tools
-            assert [tool.name for tool in tools] == ["check_refund_limit", "check_coupon_limit"]
+            assert [tool.name for tool in tools] == [
+                "check_refund_limit",
+                "check_coupon_limit",
+                "check_charge_integrity",
+            ]
             result = await client.call_tool(tool, arguments)
             return bool(result.is_error), str(getattr(result.content[0], "text", ""))
 

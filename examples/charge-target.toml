@@ -1,0 +1,70 @@
+# Describes the lab shop to flawty for the charge-integrity rule.
+
+currency = "EUR"
+credential_env = "FLAWTY_LAB_LEDGER_TOKEN"
+
+[reset]
+method = "POST"
+path = "/admin/reset"
+status = 204
+
+[account.create]
+method = "POST"
+path = "/accounts"
+status = 201
+body = { username = "${username}", password = "${password}" }
+
+[account.login]
+method = "POST"
+path = "/login"
+status = 200
+body = { username = "${username}", password = "${password}" }
+
+[token]
+path = "/token"
+field = "token"
+header = "X-Action-Token"
+rejected = { status = 403, contains = "invalid_token" }
+
+[ledger]
+path = "/admin/accounts/${username}/ledger"
+revision = "revision"
+entries = "entries"
+
+[ledger.fields]
+id = "id"
+type = "type"
+status = "status"
+amount = "amount"
+currency = "currency"
+coupon = "coupon"
+# A payment carries its order lines under this key.
+lines = "items"
+
+[ledger.fields.line]
+product = "sku"
+unit_price = "unit_price"
+quantity = "quantity"
+
+# Authoritative prices, read apart from any order. The client never sets these.
+[catalogue]
+path = "/catalogue"
+products = "products"
+
+[catalogue.fields]
+product = "sku"
+price = "price"
+
+[ledger.types]
+payment = "payment"
+refund = "refund"
+credit = "credit"
+
+[ledger.statuses]
+settled = "settled"
+pending = "pending"
+failed = "failed"
+
+[trace]
+safe_fields = ["amount", "items", "sku", "quantity", "unit_price", "error"]
+safe_segments = ["orders", "catalogue"]

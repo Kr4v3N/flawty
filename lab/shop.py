@@ -22,6 +22,8 @@ CURRENCY = "EUR"
 MAX_BODY_BYTES = 64 * 1024
 MAX_AMOUNT = 10**9
 COUPON = "WELCOME10"  # 10% off, meant to be used once per account.
+# Authoritative catalogue prices, in minor units. The client never sets these.
+PRODUCTS = {"mug": 1500, "poster": 2500, "sticker": 500}
 # What the ledger ends up saying after a refund was accepted. An accepted refund can fail.
 DESTINATIONS = {"card": "settled", "bank_transfer": "pending", "expired_card": "failed"}
 
@@ -48,6 +50,7 @@ CREATE TABLE entries (
 );
 CREATE TABLE orders (payment_id TEXT PRIMARY KEY, account_id INTEGER, price INTEGER, coupon TEXT);
 CREATE TABLE cancellations (payment_id TEXT PRIMARY KEY);
+CREATE TABLE lines (payment_id TEXT, sku TEXT, unit_price INTEGER, quantity INTEGER);
 """
 
 Answer = tuple[int, dict[str, Any] | None, dict[str, str]]
@@ -167,6 +170,30 @@ class Shop:
         )
         return payment, paid
 
+    def order(self, account: int, items: list[dict[str, Any]]) -> tuple[str, int]:
+        """Pay for an order of catalogue lines. Stores each line for the ledger."""
+        lines, total = [], 0
+        for item in items:
+            sku, quantity, given = _line(item)
+            # The flaw: without _fixed, a zero or negative quantity goes through.
+            if self._fixed and quantity <= 0:
+                raise ShopError(409, "invalid_quantity")
+            # The flaw: without _fixed, the shop trusts a price the client supplied.
+            unit = PRODUCTS[sku] if (self._fixed or given is None) else given
+            total += unit * quantity
+            lines.append((sku, unit, quantity))
+        if total <= 0:
+            raise ShopError(409, "empty_order")
+        payment = self.add_entry(account, "payment", total)
+        self._db.executemany(
+            "INSERT INTO lines VALUES (?, ?, ?, ?)",
+            [(payment, sku, unit, quantity) for sku, unit, quantity in lines],
+        )
+        return payment, total
+
+    def catalogue(self) -> dict[str, Any]:
+        return {"products": [{"sku": sku, "price": price} for sku, price in PRODUCTS.items()]}
+
     def _order(self, account: int, payment: str) -> tuple[int, int]:
         """The price before any coupon, and the amount really paid."""
         row = self._db.execute(
@@ -220,10 +247,18 @@ class Shop:
             account,
         ).fetchall()
         names = ("id", "type", "status", "amount", "currency", "coupon")
+        items: dict[str, list[dict[str, Any]]] = {}
+        for pid, sku, unit, quantity in self._db.execute(
+            "SELECT payment_id, sku, unit_price, quantity FROM lines"
+        ):
+            items.setdefault(pid, []).append({"sku": sku, "unit_price": unit, "quantity": quantity})
         # Entries are never changed or removed, so their count is a revision.
         return {
             "revision": len(rows),
-            "entries": [dict(zip(names, row, strict=True)) for row in rows],
+            "entries": [
+                dict(zip(names, row, strict=True)) | {"items": items.get(row[0], [])}
+                for row in rows
+            ],
         }
 
     def account(self, account: int) -> dict[str, Any]:
@@ -254,6 +289,26 @@ def _amount(data: dict[str, Any]) -> int:
     if type(amount) is not int or not 0 < amount <= MAX_AMOUNT:
         raise ShopError(400, "invalid_amount")
     return amount
+
+
+def _items(data: dict[str, Any]) -> list[dict[str, Any]]:
+    items = data.get("items")
+    if not isinstance(items, list) or not items:
+        raise ShopError(400, "invalid_order")
+    return items
+
+
+def _line(item: Any) -> tuple[str, int, int | None]:
+    if not isinstance(item, dict):
+        raise ShopError(400, "invalid_line")
+    sku, quantity, given = item.get("sku"), item.get("quantity"), item.get("unit_price")
+    if not isinstance(sku, str) or sku not in PRODUCTS:
+        raise ShopError(400, "unknown_sku")
+    if type(quantity) is not int:
+        raise ShopError(400, "invalid_quantity")
+    if given is not None and type(given) is not int:
+        raise ShopError(400, "invalid_price")
+    return sku, quantity, given
 
 
 def _coupon(data: dict[str, Any]) -> str | None:
@@ -299,6 +354,12 @@ def route(shop: Shop, method: str, path: str, headers: Any, data: dict[str, Any]
     if (method, path) == ("POST", "/credits"):
         account = shop.acting_account(headers)
         return 201, {"credit_id": shop.add_entry(account, "credit", _amount(data))}, {}
+    if (method, path) == ("GET", "/catalogue"):
+        return 200, shop.catalogue(), {}
+    if (method, path) == ("POST", "/orders"):
+        account = shop.acting_account(headers)
+        payment, total = shop.order(account, _items(data))
+        return 201, {"payment_id": payment, "amount": total}, {}
     refund = re.fullmatch(r"/payments/([A-Za-z0-9_]+)/refunds", path)
     if method == "POST" and refund:
         account = shop.acting_account(headers)

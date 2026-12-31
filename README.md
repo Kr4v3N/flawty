@@ -16,8 +16,9 @@ account, reads the shop's own ledger and answers:
 CONFIRMED (refunded_beyond_payment): paid 5000, refunded 6000 in 2 refund(s), in minor units
 ```
 
-> **Status: v0.6, early version.** Two rules work end to end: a payment must never be
-> refunded beyond its amount, and a coupon must not be used more often than its limit.
+> **Status: v0.8, early version.** Three rules work end to end: a payment must never be
+> refunded beyond its amount, a coupon must not be used more often than its limit, and an
+> order line must never be charged below its catalogue price or carry a negative quantity.
 > flawty only talks to test shops on your own machine: the small one in this repository, and
 > [flawty-lab](https://github.com/Kr4v3N/flawty-lab), built on a real open source shop engine.
 > The rest of the vision is on the [roadmap](#roadmap), not in the code yet.
@@ -51,7 +52,7 @@ agent or tester  --steps-->  flawty  --replay-->  test shop
 
 | Verdict | Meaning |
 |---|---|
-| `CONFIRMED` | The ledger shows more refunded than paid, or a coupon used beyond its limit. |
+| `CONFIRMED` | The ledger shows more refunded than paid, a coupon used beyond its limit, or a line charged below its catalogue price. |
 | `NOT_PROVEN` | These steps did not show it. This does not mean the shop is safe. |
 | `INCONCLUSIVE` | The data does not allow a verdict, and the report says why. |
 
@@ -89,6 +90,17 @@ uv run flawty run --port 8080 --target examples/target.toml --rule coupon_limit 
 CONFIRMED (coupon_used_beyond_limit): coupon used 2 time(s), limit 1
 ```
 
+The third rule checks that a line is not charged below its catalogue price:
+
+```bash
+uv run flawty run --port 8080 --target examples/charge-target.toml --rule charge_integrity \
+  --recipe examples/charge-recipe.json --output charge-report.json
+```
+
+```text
+CONFIRMED (charged_below_catalogue): charged 100, owed 1500, quantity 1, in minor units
+```
+
 Now repair the shop and run the same recipes again. The verdicts become `NOT_PROVEN`:
 
 ```bash
@@ -100,8 +112,9 @@ erases the shop. Stop it with `docker compose -f lab/compose.yaml down`.
 
 ## Use it from an AI agent
 
-flawty is an MCP server with one tool per rule, `check_refund_limit` and
-`check_coupon_limit`. The agent sends the steps, flawty replays them and returns the report.
+flawty is an MCP server with one tool per rule, `check_refund_limit`, `check_coupon_limit`
+and `check_charge_integrity`. The agent sends the steps, flawty replays them and returns the
+report.
 It works with any client that can start an MCP server over standard input and output:
 
 ```json
@@ -137,6 +150,8 @@ It works with any client that can start an MCP server over standard input and ou
 - `verify` proves that the verdict follows from the recorded data, not that the data is authentic.
 - The refund rule sums all settled payments and all settled refunds. Entries carry no payment
   link, so an over-refund on one payment that another payment hides in the total is missed.
+- The charge rule assumes a line's recorded unit price is undiscounted and on the catalogue's
+  tax basis. A shop that writes a genuine per-line discount into the unit price is out of scope.
 - One currency, steps in sequence, no race conditions.
 - Someone else acting on the same account during a run cannot be told apart. The fresh
   account makes this unlikely, not impossible.
@@ -147,11 +162,12 @@ It works with any client that can start an MCP server over standard input and ou
 |---|---|
 | Refunds never exceed the payment | **Available in v0.5** |
 | A coupon is not used more often than its limit | **Available in v0.6** |
+| A line is not charged below its catalogue price, nor given a negative quantity | **Available in v0.8** |
 | Replay, ledger reading, reports that can be re-checked offline | **Available in v0.5** |
 | MCP server, to plug in an AI agent | **Available in v0.5** |
 | Vulnerable test shop with a repaired mode | **Available in v0.5** |
 | Test on an open source shop that we did not write: [flawty-lab](https://github.com/Kr4v3N/flawty-lab) | **Started**, coupon rule only |
-| More e-commerce rules: single-use tokens, quantities, returned value | Planned |
+| More e-commerce rules: single-use tokens, returned value | Planned |
 | Integration with [Decepticon](https://github.com/BitterSecurity/Decepticon), an autonomous red team agent | Planned |
 | Generic engine with domain packs, then fintech or booking | Planned |
 | Rules suggested by the AI and confirmed by a human | Exploring |

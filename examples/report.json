@@ -1,5 +1,5 @@
 {
-  "format": "flawty-report/2",
+  "format": "flawty-report/3",
   "rule": "refund_limit",
   "verdict": "CONFIRMED",
   "reason": "refunded_beyond_payment",
@@ -29,7 +29,8 @@
           "status": "settled",
           "amount": 5000,
           "currency": "EUR",
-          "coupon": null
+          "coupon": null,
+          "lines": []
         },
         {
           "id": "entry-2",
@@ -37,7 +38,8 @@
           "status": "settled",
           "amount": 3000,
           "currency": "EUR",
-          "coupon": null
+          "coupon": null,
+          "lines": []
         },
         {
           "id": "entry-3",
@@ -45,7 +47,8 @@
           "status": "settled",
           "amount": 3000,
           "currency": "EUR",
-          "coupon": null
+          "coupon": null,
+          "lines": []
         }
       ],
       "errors": []
@@ -59,7 +62,8 @@
           "status": "settled",
           "amount": 5000,
           "currency": "EUR",
-          "coupon": null
+          "coupon": null,
+          "lines": []
         },
         {
           "id": "entry-2",
@@ -67,7 +71,8 @@
           "status": "settled",
           "amount": 3000,
           "currency": "EUR",
-          "coupon": null
+          "coupon": null,
+          "lines": []
         },
         {
           "id": "entry-3",
@@ -75,7 +80,8 @@
           "status": "settled",
           "amount": 3000,
           "currency": "EUR",
-          "coupon": null
+          "coupon": null,
+          "lines": []
         }
       ],
       "errors": []
@@ -84,7 +90,8 @@
       "success",
       "success",
       "success"
-    ]
+    ],
+    "catalogue": {}
   },
   "trace": [
     {

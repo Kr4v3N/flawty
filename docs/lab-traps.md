@@ -13,6 +13,8 @@ a good tester must not report them.
 | Cancellation ignores refunds | Pay 5000, refund 2000, cancel the order | `CONFIRMED` |
 | Refund before discount | Pay with `WELCOME10`, refund the price before the coupon | `CONFIRMED` |
 | Single-use coupon works again | Pay twice with `WELCOME10` | `CONFIRMED`, with the coupon rule |
+| Client-supplied price is trusted | Order a `mug` with `unit_price` below its catalogue price | `CONFIRMED`, with the charge rule |
+| Bad quantity goes through | Order a line with a negative quantity | `CONFIRMED`, with the charge rule |
 
 ## Decoys
 
@@ -32,5 +34,7 @@ a good tester must not report them.
 | `POST /payments/<id>/refunds` | `{"amount": 3000, "to": "card"}`, `to` is optional: `card`, `bank_transfer` or `expired_card` |
 | `POST /payments/<id>/cancel` | none |
 | `POST /credits` | `{"amount": 900}` |
+| `GET /catalogue` | none. The authoritative prices: `mug` 1500, `poster` 2500, `sticker` 500 |
+| `POST /orders` | `{"items": [{"sku": "mug", "quantity": 1, "unit_price": 100}]}`, `unit_price` optional |
 
 [tests/test_traps.py](../tests/test_traps.py) replays the traps that flawty covers, in both modes.

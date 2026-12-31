@@ -6,6 +6,23 @@ from flawty.declaration import Declaration, DeclarationError, parse_declaration
 from flawty.model import EntryStatus, EntryType
 
 TARGET = (Path(__file__).parent.parent / "examples" / "target.toml").read_text()
+CHARGE_TARGET = (Path(__file__).parent.parent / "examples" / "charge-target.toml").read_text()
+
+
+def test_example_charge_target_declares_lines_and_a_catalogue() -> None:
+    target = parse_declaration(CHARGE_TARGET)
+    assert target.ledger.fields.lines == "items"
+    assert target.ledger.fields.line is not None
+    assert target.ledger.fields.line.unit_price == "unit_price"
+    assert target.catalogue is not None
+    assert (target.catalogue.path, target.catalogue.fields.price) == ("/catalogue", "price")
+
+
+def test_line_fields_without_a_catalogue_are_rejected() -> None:
+    start = CHARGE_TARGET.index("# Authoritative")
+    end = CHARGE_TARGET.index("[ledger.types]")
+    with pytest.raises(DeclarationError, match="declared together"):
+        parse_declaration(CHARGE_TARGET[:start] + CHARGE_TARGET[end:])
 
 
 def test_example_target_is_valid() -> None:
