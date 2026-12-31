@@ -27,8 +27,8 @@ The first line that matches gives the verdict. Lines 1 to 3 are common to both r
 | 1 | A ledger reading is unusable: see the error codes | `INCONCLUSIVE` | `invalid_ledger` |
 | 2 | The account already had entries | `INCONCLUSIVE` | `account_not_empty` |
 | 3 | Two readings after the steps differ | `INCONCLUSIVE` | `ledger_unstable` |
-| 4 | There is not exactly one settled payment | `INCONCLUSIVE` | `payment_count` |
-| 5 | Settled refunds exceed the payment | `CONFIRMED` | `refunded_beyond_payment` |
+| 4 | There is no settled payment | `INCONCLUSIVE` | `payment_count` |
+| 5 | Settled refunds exceed the settled payments | `CONFIRMED` | `refunded_beyond_payment` |
 | 6 | A step ended in an unexpected way | `INCONCLUSIVE` | `step_anomaly` |
 | 7 | A refund is still pending | `INCONCLUSIVE` | `refund_pending` |
 | 8 | None of the above | `NOT_PROVEN` | `within_payment` |

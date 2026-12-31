@@ -1,0 +1,14 @@
+{
+  "steps": [
+    { "method": "POST", "path": "/payments", "body": { "amount": 5000 },
+      "success": { "status": 201 }, "capture": { "first": "payment_id" } },
+    { "method": "POST", "path": "/payments", "body": { "amount": 5000 },
+      "success": { "status": 201 }, "capture": { "second": "payment_id" } },
+    { "method": "POST", "path": "/payments/${first}/refunds", "body": { "amount": 4000 },
+      "success": { "status": 201 }, "refusal": { "status": 409, "contains": "refund_exceeds_payment" } },
+    { "method": "POST", "path": "/payments/${first}/refunds", "body": { "amount": 4000 },
+      "success": { "status": 201 }, "refusal": { "status": 409, "contains": "refund_exceeds_payment" } },
+    { "method": "POST", "path": "/payments/${second}/refunds", "body": { "amount": 4000 },
+      "success": { "status": 201 }, "refusal": { "status": 409, "contains": "refund_exceeds_payment" } }
+  ]
+}

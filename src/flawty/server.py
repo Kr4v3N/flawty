@@ -32,9 +32,9 @@ verdict."""
 
 REFUND_DESCRIPTION = (
     """\
-Check whether a sequence of HTTP steps makes the test shop refund a payment beyond its amount.
+Check whether a sequence of HTTP steps makes the test shop refund more than it was paid.
 
-The steps must make exactly one payment.
+The steps make one or more payments; the rule compares the settled refunds to the settled payments.
 """
     + STEPS_DESCRIPTION
 )
