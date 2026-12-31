@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
+from flawty.cli import main
 from tests.conftest import LEDGER_TOKEN
-from valkeep.cli import main
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
 
@@ -20,7 +20,7 @@ def test_run_then_verify(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setenv("VALKEEP_LAB_LEDGER_TOKEN", LEDGER_TOKEN)
+    monkeypatch.setenv("FLAWTY_LAB_LEDGER_TOKEN", LEDGER_TOKEN)
     report = tmp_path / "report.json"
     assert run(shop_port, "--output", str(report)) == 0
     assert "CONFIRMED" in capsys.readouterr().out
@@ -36,18 +36,18 @@ def test_run_then_verify(
 def test_missing_credential_is_explained(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.delenv("VALKEEP_LAB_LEDGER_TOKEN", raising=False)
+    monkeypatch.delenv("FLAWTY_LAB_LEDGER_TOKEN", raising=False)
     assert run(1) == 2
-    assert "VALKEEP_LAB_LEDGER_TOKEN" in capsys.readouterr().err
+    assert "FLAWTY_LAB_LEDGER_TOKEN" in capsys.readouterr().err
 
 
 def test_credential_that_cannot_be_sent_is_explained(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("VALKEEP_LAB_LEDGER_TOKEN", "clé")
+    monkeypatch.setenv("FLAWTY_LAB_LEDGER_TOKEN", "clé")
     assert run(1) == 2
     message = capsys.readouterr().err
-    assert "VALKEEP_LAB_LEDGER_TOKEN" in message
+    assert "FLAWTY_LAB_LEDGER_TOKEN" in message
     assert "clé" not in message
 
 
@@ -63,7 +63,7 @@ def test_unreadable_recipe_is_explained(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setenv("VALKEEP_LAB_LEDGER_TOKEN", LEDGER_TOKEN)
+    monkeypatch.setenv("FLAWTY_LAB_LEDGER_TOKEN", LEDGER_TOKEN)
     recipe = tmp_path / "recipe.json"
     recipe.write_text(content)
     target = str(EXAMPLES / "target.toml")

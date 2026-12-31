@@ -2,10 +2,10 @@ from dataclasses import replace
 
 import pytest
 
+from flawty.declaration import Declaration
+from flawty.guard import LocalClient
+from flawty.session import Session, SetupError
 from tests.support import recording_server
-from valkeep.declaration import Declaration
-from valkeep.guard import LocalClient
-from valkeep.session import Session, SetupError
 
 
 def test_each_session_logs_in_with_a_new_account(shop_port: int, target: Declaration) -> None:

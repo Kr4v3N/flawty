@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in valkeep.
+Thanks for your interest in flawty.
 
 ## Setup
 

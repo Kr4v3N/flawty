@@ -7,10 +7,10 @@ from typing import Any
 import anyio
 from mcp import Client, StdioServerParameters
 
+from flawty.declaration import Declaration
+from flawty.report import verify_report
+from flawty.server import DESCRIPTION, build_server
 from tests.conftest import LEDGER_TOKEN
-from valkeep.declaration import Declaration
-from valkeep.report import verify_report
-from valkeep.server import build_server
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
 STEPS = json.loads((EXAMPLES / "recipe.json").read_text())["steps"]
@@ -51,9 +51,13 @@ def test_server_works_over_standard_input_and_output(shop_port: int) -> None:
     target = str(EXAMPLES / "target.toml")
     server = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "valkeep.cli", "serve", "--port", str(shop_port), "--target", target],
-        env={**os.environ, "VALKEEP_LAB_LEDGER_TOKEN": LEDGER_TOKEN},
+        args=["-m", "flawty.cli", "serve", "--port", str(shop_port), "--target", target],
+        env={**os.environ, "FLAWTY_LAB_LEDGER_TOKEN": LEDGER_TOKEN},
     )
     failed, text = call(server, {"steps": STEPS})
     assert not failed
     assert json.loads(text)["verdict"] == "CONFIRMED"
+
+
+def test_description_says_that_a_refusal_needs_its_text() -> None:
+    assert "status and contains are both required" in DESCRIPTION

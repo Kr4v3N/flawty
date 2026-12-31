@@ -3,7 +3,7 @@ from typing import Any
 
 import pytest
 
-from valkeep.model import (
+from flawty.model import (
     Entry,
     EntryStatus,
     EntryType,
@@ -12,7 +12,7 @@ from valkeep.model import (
     Snapshot,
     StepOutcome,
 )
-from valkeep.oracle import Reason, Verdict, decide
+from flawty.oracle import Reason, Verdict, decide
 
 
 def entry(

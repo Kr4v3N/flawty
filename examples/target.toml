@@ -1,10 +1,10 @@
-# Describes the lab shop to valkeep. Written by the operator, never by the agent.
+# Describes the lab shop to flawty. Written by the operator, never by the agent.
 
 currency = "EUR"
 
 # Name of the environment variable that holds the operator credential. It is sent
 # as a bearer token, only to reset the shop and to read the ledger.
-credential_env = "VALKEEP_LAB_LEDGER_TOKEN"
+credential_env = "FLAWTY_LAB_LEDGER_TOKEN"
 
 [reset]
 method = "POST"
@@ -23,7 +23,7 @@ path = "/login"
 status = 200
 body = { username = "${username}", password = "${password}" }
 
-# Optional. A one-time token that every step other than GET must carry. valkeep
+# Optional. A one-time token that every step other than GET must carry. flawty
 # asks for a new one each time and tells a rejected token from a business refusal.
 [token]
 path = "/token"
@@ -57,5 +57,5 @@ failed = "failed"
 
 # Only these appear in the report trace. Everything else is masked.
 [trace]
-safe_fields = ["amount", "error"]
-safe_segments = ["payments", "refunds", "credits"]
+safe_fields = ["amount", "coupon", "to", "error"]
+safe_segments = ["payments", "refunds", "cancel", "credits"]

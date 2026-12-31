@@ -5,9 +5,9 @@ import secrets
 from collections.abc import Mapping
 from http.cookies import CookieError, SimpleCookie
 
-from valkeep.declaration import Call, Declaration
-from valkeep.guard import LocalClient, Response
-from valkeep.template import fill, fill_path
+from flawty.declaration import Call, Declaration
+from flawty.guard import LocalClient, Response
+from flawty.template import fill, fill_path
 
 
 class SetupError(Exception):

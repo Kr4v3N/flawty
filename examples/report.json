@@ -1,5 +1,5 @@
 {
-  "format": "valkeep-report/1",
+  "format": "flawty-report/1",
   "verdict": "CONFIRMED",
   "reason": "refunded_beyond_payment",
   "totals": {

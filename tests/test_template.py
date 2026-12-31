@@ -1,4 +1,4 @@
-from valkeep.template import fill, fill_path, references
+from flawty.template import fill, fill_path, references
 
 
 def test_whole_reference_keeps_the_type() -> None:

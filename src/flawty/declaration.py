@@ -7,9 +7,9 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, TypeVar
 
-from valkeep.guard import GuardError, check_request
-from valkeep.model import EntryStatus, EntryType
-from valkeep.template import fill_path, references
+from flawty.guard import GuardError, check_request
+from flawty.model import EntryStatus, EntryType
+from flawty.template import fill_path, references
 
 E = TypeVar("E", bound=StrEnum)
 
@@ -188,7 +188,7 @@ def _token(table: _Table) -> TokenSpec:
     except GuardError as error:
         raise DeclarationError(f"{table.prefix}header: {error}") from None
     if spec.header.lower() in SESSION_HEADERS:
-        raise DeclarationError(f"{table.prefix}header: managed by valkeep")
+        raise DeclarationError(f"{table.prefix}header: managed by flawty")
     return spec
 
 

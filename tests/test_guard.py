@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
+from flawty.guard import LAB_MARKER_PATH, MAX_BODY_BYTES, GuardError, LocalClient, NoResponse
 from tests.support import recording_server
-from valkeep.guard import LAB_MARKER_PATH, MAX_BODY_BYTES, GuardError, LocalClient, NoResponse
 
 
 def test_sends_the_request_and_returns_the_response() -> None:
@@ -110,7 +110,7 @@ def test_unreachable_target_is_a_guard_error() -> None:
 
 
 def test_lab_marker_is_accepted() -> None:
-    marker = json.dumps({"service": "valkeep-lab"}).encode()
+    marker = json.dumps({"service": "flawty-lab"}).encode()
     with recording_server(lambda path: (200, {}, marker)) as server:
         LocalClient(server.port).require_lab()
     assert server.paths == [LAB_MARKER_PATH]
@@ -122,12 +122,12 @@ def test_lab_marker_is_accepted() -> None:
         (200, b'{"service":"other"}'),
         (200, b"not json"),
         (200, b"[]"),
-        (404, b'{"service":"valkeep-lab"}'),
+        (404, b'{"service":"flawty-lab"}'),
     ],
 )
 def test_service_without_the_lab_marker_is_refused(reply: tuple[int, bytes]) -> None:
     with recording_server(lambda path: (reply[0], {}, reply[1])) as server:
-        with pytest.raises(GuardError, match="not a valkeep lab"):
+        with pytest.raises(GuardError, match="not a flawty lab"):
             LocalClient(server.port).require_lab()
 
 
@@ -149,5 +149,5 @@ def test_truncated_response_is_not_a_response() -> None:
 
 def test_deeply_nested_marker_is_refused() -> None:
     with recording_server(lambda path: (200, {}, b"[" * 100_000)) as server:
-        with pytest.raises(GuardError, match="not a valkeep lab"):
+        with pytest.raises(GuardError, match="not a flawty lab"):
             LocalClient(server.port).require_lab()

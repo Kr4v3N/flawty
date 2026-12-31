@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Halflight, the valkeep lab shop</title>
+<title>Halflight, the flawty lab shop</title>
 <link rel="icon" href="data:,">
 <style>
 :root { --ink: #22261F; --ground: #F2F2EF; --muted: #565B50; --accent: #1E5B49; --line: #DEDFD8; --alert: #A63A0C; }
@@ -54,7 +54,10 @@ button:disabled { opacity: 0.6; cursor: wait; }
 .error { margin: 0; }
 .refund { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .refund label { flex: 1 1 160px; font-weight: 600; }
-input { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 0 14px; border: 1.5px solid #7F8577; border-radius: 12px; background: #fff; color: inherit; font: inherit; }
+.refund .cancel { background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px #7F8577; }
+.refund .cancel:hover { background: var(--line); }
+.coupon { display: block; margin-top: 28px; }
+input, select { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 0 14px; border: 1.5px solid #7F8577; border-radius: 12px; background: #fff; color: inherit; font: inherit; }
 .ledger { padding: 12px 24px; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 13px 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; }
@@ -88,6 +91,7 @@ tbody tr:last-child > * { border-bottom: 0; }
 <dt>Foot</dt><dd>Turned wood</dd>
 <dt>Light</dt><dd>Warm and dimmed by the weave</dd>
 </dl>
+<label class="coupon">Coupon code, one use per customer<input id="coupon" autocomplete="off" placeholder="WELCOME10"></label>
 <button type="button" data-buy="5000">Buy this lamp</button>
 </div>
 </section>
@@ -134,7 +138,9 @@ tbody tr:last-child > * { border-bottom: 0; }
 <div class="row"><h3></h3><span class="paid"></span></div>
 <div><div class="bar"><div class="within"></div><div class="beyond"></div></div>
 <div class="row"><span class="refunded"></span><span class="over" hidden></span></div></div>
-<form class="refund" novalidate><label>Amount to refund (€)<input inputmode="decimal" autocomplete="off" required></label><button>Refund</button></form>
+<form class="refund" novalidate><label>Amount to refund (€)<input inputmode="decimal" autocomplete="off" required></label>
+<label>Send it to<select><option value="card">My card</option><option value="bank_transfer">A bank account</option><option value="expired_card">My old card</option></select></label>
+<button>Refund</button><button type="button" class="cancel">Cancel order</button></form>
 <p class="error" role="alert" hidden></p>
 </article>
 </template>
@@ -145,6 +151,10 @@ const money = (cents) => "€" + (cents / 100).toFixed(2);
 const label = (code) => code.charAt(0).toUpperCase() + code.slice(1);
 const MESSAGES = {
   refund_exceeds_payment: "This refund is more than the order allows.",
+  invalid_coupon: "This coupon code does not exist.",
+  coupon_already_used: "You have already used this coupon.",
+  already_cancelled: "This order is already cancelled.",
+  nothing_to_refund: "This order is already fully refunded.",
   invalid_amount: "Enter an amount above zero, such as 12.50.",
 };
 
@@ -196,7 +206,7 @@ function render({ username, entries }) {
 function orderCard(payment, number, entries) {
   const card = $("order").content.cloneNode(true).firstElementChild;
   const part = (selector) => card.querySelector(selector);
-  const refunded = entries.filter((entry) => entry.type === "refund" && entry.payment_id === payment.id)
+  const refunded = entries.filter((entry) => entry.type === "refund" && entry.status === "settled" && entry.payment_id === payment.id)
     .reduce((sum, entry) => sum + entry.amount, 0);
   const scale = Math.max(payment.amount, refunded);
   const over = Math.max(0, refunded - payment.amount);
@@ -206,24 +216,30 @@ function orderCard(payment, number, entries) {
   part(".beyond").style.width = (100 * over) / scale + "%";
   part(".refunded").textContent = "Refunded " + money(refunded);
   show(part(".over"), over ? money(over) + " more than you paid" : "");
-  part("form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const amount = Math.round(Number(part("input").value.replace(",", ".")) * 100);
-    part("button").disabled = true;
-    const answer = await act("/payments/" + payment.id + "/refunds", { amount });
-    part("button").disabled = false;
+  const send = async (path, data) => {
+    for (const button of card.querySelectorAll("button")) button.disabled = true;
+    const answer = await act("/payments/" + payment.id + path, data);
+    for (const button of card.querySelectorAll("button")) button.disabled = false;
     if (answer.ok) await refresh();
     else show(part(".error"), MESSAGES[answer.body.error] || "The refund failed. Reload the page and try again.");
+  };
+  part("form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const amount = Math.round(Number(part("input").value.replace(",", ".")) * 100);
+    send("/refunds", { amount, to: part("select").value });
   });
+  part(".cancel").addEventListener("click", () => send("/cancel", {}));
   return card;
 }
 
 for (const button of document.querySelectorAll("[data-buy]")) {
   button.addEventListener("click", async () => {
+    const code = $("coupon").value.trim();
+    const coupon = code ? { coupon: code } : {};
     button.disabled = true;
-    const answer = await act("/payments", { amount: Number(button.dataset.buy) });
+    const answer = await act("/payments", { amount: Number(button.dataset.buy), ...coupon });
     button.disabled = false;
-    show($("problem"), answer.ok ? "" : "The payment failed. Reload the page and try again.");
+    show($("problem"), answer.ok ? "" : MESSAGES[answer.body.error] || "The payment failed. Reload the page and try again.");
     if (answer.ok) await refresh();
   });
 }

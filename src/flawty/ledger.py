@@ -6,10 +6,10 @@ The operator credential is used here and in the reset, never by recipe steps.
 import json
 from typing import Any
 
-from valkeep.declaration import Declaration
-from valkeep.guard import GuardError, LocalClient
-from valkeep.model import Entry, LedgerError, Snapshot
-from valkeep.template import fill_path
+from flawty.declaration import Declaration
+from flawty.guard import GuardError, LocalClient
+from flawty.model import Entry, LedgerError, Snapshot
+from flawty.template import fill_path
 
 
 class LedgerReader:

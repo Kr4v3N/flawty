@@ -2,7 +2,7 @@
 
 ## Intended use
 
-valkeep replays steps that move money. Version 0.5 only talks to a local test
+flawty replays steps that move money. Version 0.5 only talks to a local test
 shop on `127.0.0.1`. Use it only on systems you own or are authorized to test.
 
 ## Reporting a vulnerability

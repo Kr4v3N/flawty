@@ -10,11 +10,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from valkeep.declaration import SESSION_HEADERS, Declaration, TokenSpec
-from valkeep.guard import GuardError, NoResponse, Response, check_request
-from valkeep.model import StepOutcome
-from valkeep.session import Session
-from valkeep.template import NAME, fill, fill_path, references
+from flawty.declaration import SESSION_HEADERS, Declaration, TokenSpec
+from flawty.guard import GuardError, NoResponse, Response, check_request
+from flawty.model import StepOutcome
+from flawty.session import Session
+from flawty.template import NAME, fill, fill_path, references
 
 MAX_STEPS = 20
 MAX_STEP_BYTES = 64 * 1024
@@ -219,7 +219,7 @@ def _step(data: Any, known: set[str], where: str) -> Step:
     if not all(re.fullmatch(NAME, name) for name in capture):
         raise RecipeError(f"{where}.capture: invalid name")
     if SESSION_HEADERS & {name.lower() for name in headers}:
-        raise RecipeError(f"{where}.headers: the session headers are managed by valkeep")
+        raise RecipeError(f"{where}.headers: the session headers are managed by flawty")
     step = Step(
         method=_text(item.get("method"), f"{where}.method"),
         path=_text(item.get("path"), f"{where}.path"),

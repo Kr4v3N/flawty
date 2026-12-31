@@ -7,13 +7,13 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from valkeep.declaration import Declaration, DeclarationError, parse_declaration
-from valkeep.guard import GuardError
-from valkeep.oracle import Decision
-from valkeep.replay import RecipeError, parse_recipe
-from valkeep.report import ReportError, build_report, verify_report
-from valkeep.runner import run_trial
-from valkeep.session import SetupError
+from flawty.declaration import Declaration, DeclarationError, parse_declaration
+from flawty.guard import GuardError
+from flawty.oracle import Decision
+from flawty.replay import RecipeError, parse_recipe
+from flawty.report import ReportError, build_report, verify_report
+from flawty.runner import run_trial
+from flawty.session import SetupError
 
 
 class UsageError(Exception):
@@ -29,7 +29,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         declaration = parse_declaration(options.target.read_text())
         credential = _credential(declaration)
         if options.command == "serve":
-            from valkeep.server import build_server
+            from flawty.server import build_server
 
             build_server(options.port, declaration, credential).run()
             return 0
@@ -43,7 +43,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
             print(report)
         return 0
     except ReportError as error:
-        print(f"valkeep: {error}", file=sys.stderr)
+        print(f"flawty: {error}", file=sys.stderr)
         return 1
     except (
         OSError,
@@ -54,12 +54,12 @@ def main(arguments: Sequence[str] | None = None) -> int:
         SetupError,
         GuardError,
     ) as error:
-        print(f"valkeep: {error}", file=sys.stderr)
+        print(f"flawty: {error}", file=sys.stderr)
         return 2
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="valkeep", description=__doc__)
+    parser = argparse.ArgumentParser(prog="flawty", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
     verify = commands.add_parser("verify", help="recompute the verdict of a report, offline")

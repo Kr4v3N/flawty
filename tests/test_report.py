@@ -6,12 +6,12 @@ from typing import Any
 
 import pytest
 
+from flawty.declaration import Declaration
+from flawty.oracle import Verdict
+from flawty.replay import parse_recipe
+from flawty.report import ReportError, build_report, verify_report
+from flawty.runner import run_trial
 from tests.conftest import LEDGER_TOKEN
-from valkeep.declaration import Declaration
-from valkeep.oracle import Verdict
-from valkeep.replay import parse_recipe
-from valkeep.report import ReportError, build_report, verify_report
-from valkeep.runner import run_trial
 
 RECIPE = json.loads((Path(__file__).parent.parent / "examples/recipe.json").read_text())
 
@@ -66,7 +66,7 @@ def test_verdict_that_does_not_follow_from_the_data_is_rejected(
 @pytest.mark.parametrize(
     "change",
     [
-        lambda r: r.update(format="valkeep-report/99"),
+        lambda r: r.update(format="flawty-report/99"),
         lambda r: r.pop("evidence"),
         lambda r: r["evidence"].update(note="free text"),
         lambda r: r["evidence"].update(steps=["great"]),

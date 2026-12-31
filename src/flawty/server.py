@@ -7,23 +7,24 @@ from typing import Any
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-from valkeep.declaration import Declaration
-from valkeep.guard import GuardError
-from valkeep.replay import RecipeError, parse_recipe
-from valkeep.report import build_report
-from valkeep.runner import run_trial
-from valkeep.session import SetupError
+from flawty.declaration import Declaration
+from flawty.guard import GuardError
+from flawty.replay import RecipeError, parse_recipe
+from flawty.report import build_report
+from flawty.runner import run_trial
+from flawty.session import SetupError
 
 DESCRIPTION = """\
 Check whether a sequence of HTTP steps makes the test shop refund a payment beyond its amount.
 
 The shop is erased and a new account is created and logged in before the steps run. The
-steps must make exactly one payment and must not sign up or log in: valkeep only reads the
+steps must make exactly one payment and must not sign up or log in: flawty only reads the
 ledger of the account it created. Each step is an object:
 - method, path: the path starts with "/", without a host.
 - body: optional JSON value. headers: optional object.
 - success: {"status": 201}, the answer that means the step worked.
 - refusal: optional {"status": 409, "contains": "text"}, a normal business refusal.
+  When present, status and contains are both required. contains is part of the answer body.
 - capture: optional {"name": "field.in.response"}, reused later as ${name}.
 
 Returns a JSON report. CONFIRMED: the ledger shows the excess. NOT_PROVEN: these steps did
@@ -32,7 +33,7 @@ verdict."""
 
 
 def build_server(port: int, declaration: Declaration, credential: str) -> MCPServer:
-    server = MCPServer("valkeep", log_level="WARNING")
+    server = MCPServer("flawty", log_level="WARNING")
     one_trial_at_a_time = threading.Lock()  # Each trial erases the shop.
 
     @server.tool(description=DESCRIPTION, structured_output=False)

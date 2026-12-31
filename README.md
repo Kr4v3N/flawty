@@ -1,11 +1,11 @@
-# valkeep
+# flawty
 
-**AI agents find business logic flaws. valkeep proves them.**
+**AI agents find business logic flaws. flawty proves them.**
 
 Business logic flaws break no technical rule, so classic scanners miss them. AI agents can
 suspect them, but they also report flaws that do not exist.
 
-valkeep is an open source proof engine: the agent searches, valkeep replays what it found and
+flawty is an open source proof engine: the agent searches, flawty replays what it found and
 returns a verdict that anyone can recompute, with no AI in the decision.
 
 > **Status: v0.5, early version.** The first rule works end to end: a payment must never be
@@ -45,7 +45,7 @@ There are no dates: this is a part-time project. Ideas and contributions are wel
 
 ## How it works today
 
-An agent or a tester suspects a flaw and sends the steps. valkeep replays them on a fresh
+An agent or a tester suspects a flaw and sends the steps. flawty replays them on a fresh
 account of the test shop, reads the ledger before and after, and applies the rule.
 
 ### Verdicts
@@ -61,16 +61,16 @@ account of the test shop, reads the ledger before and after, and applies the rul
 You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/) and Docker with Compose.
 
 ```bash
-git clone https://github.com/Kr4v3N/valkeep.git
-cd valkeep
+git clone https://github.com/Kr4v3N/flawty.git
+cd flawty
 uv sync
 
-export VALKEEP_LAB_LEDGER_TOKEN=choose-any-ascii-value
+export FLAWTY_LAB_LEDGER_TOKEN=choose-any-ascii-value
 docker compose -f lab/compose.yaml up --build --detach --wait
 
-uv run valkeep run --port 8080 --target examples/target.toml \
+uv run flawty run --port 8080 --target examples/target.toml \
   --recipe examples/recipe.json --output report.json
-uv run valkeep verify report.json
+uv run flawty verify report.json
 ```
 
 Both commands print:
@@ -82,28 +82,28 @@ CONFIRMED (refunded_beyond_payment): paid 5000, refunded 6000 in 2 refund(s), in
 Now repair the shop and run the same recipe again. The verdict becomes `NOT_PROVEN`:
 
 ```bash
-VALKEEP_LAB_FIXED=1 docker compose -f lab/compose.yaml up --detach --wait
+FLAWTY_LAB_FIXED=1 docker compose -f lab/compose.yaml up --detach --wait
 ```
 
-You can also open <http://127.0.0.1:8080> and find the flaw by hand. Each run of valkeep
+You can also open <http://127.0.0.1:8080> and find the flaws by hand. Each run of flawty
 erases the shop. Stop it with `docker compose -f lab/compose.yaml down`.
 
 ## Use it from an AI agent
 
-valkeep is an MCP server with one tool, `check_refund_limit`. The agent sends the steps,
-valkeep replays them and returns the report. It works with any client that can start an
+flawty is an MCP server with one tool, `check_refund_limit`. The agent sends the steps,
+flawty replays them and returns the report. It works with any client that can start an
 MCP server over standard input and output:
 
 ```json
 {
   "mcpServers": {
-    "valkeep": {
+    "flawty": {
       "command": "uv",
       "args": [
-        "run", "--directory", "/path/to/valkeep",
-        "valkeep", "serve", "--port", "8080", "--target", "examples/target.toml"
+        "run", "--directory", "/path/to/flawty",
+        "flawty", "serve", "--port", "8080", "--target", "examples/target.toml"
       ],
-      "env": { "VALKEEP_LAB_LEDGER_TOKEN": "choose-any-ascii-value" }
+      "env": { "FLAWTY_LAB_LEDGER_TOKEN": "choose-any-ascii-value" }
     }
   }
 }
@@ -116,7 +116,7 @@ MCP server over standard input and output:
   target description and the ledger credential come from the operator.
 - **Doubt is never a proof.** An unstable ledger, an unknown entry type or an unexpected
   answer gives `INCONCLUSIVE`, unless a valid ledger already shows the excess.
-- **Reports can be re-checked offline.** `valkeep verify` recomputes the verdict from the data.
+- **Reports can be re-checked offline.** `flawty verify` recomputes the verdict from the data.
 - **Reports are masked by default.** Only the fields that the operator listed appear in the trace.
 
 ## Current limits
@@ -130,6 +130,7 @@ MCP server over standard input and output:
 
 - [Architecture](docs/architecture.md)
 - [Report format and decision rules](docs/proof-format.md)
+- [Traps of the test shop](docs/lab-traps.md) (spoiler)
 - [Target and recipe format](docs/declaration-format.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
 
