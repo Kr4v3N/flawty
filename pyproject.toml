@@ -14,6 +14,9 @@ authors = [{ name = "Kr4v3N" }]
 keywords = ["security-testing", "business-logic", "payments", "mcp"]
 dependencies = ["mcp>=2.4.1,<3"]
 
+[project.scripts]
+valkeep = "valkeep.cli:main"
+
 [project.urls]
 Repository = "https://github.com/Kr4v3N/valkeep"
 Issues = "https://github.com/Kr4v3N/valkeep/issues"
