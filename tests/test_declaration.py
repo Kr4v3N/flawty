@@ -17,6 +17,8 @@ def test_example_target_is_valid() -> None:
     assert target.ledger.types["refund"] is EntryType.REFUND
     assert target.ledger.statuses["settled"] is EntryStatus.SETTLED
     assert "amount" in target.safe_fields
+    assert target.coupons == {"WELCOME10": 1}
+    assert target.ledger.fields.coupon == "coupon"
     assert target.token is not None
     assert (target.token.path, target.token.header) == ("/token", "X-Action-Token")
 
@@ -39,6 +41,10 @@ def test_token_is_optional() -> None:
         ('settled = "settled"', 'settled = "maybe"', "ledger.statuses"),
         ('header = "X-Action-Token"', 'header = "Host"', "token.header"),
         ('header = "X-Action-Token"', 'header = "Cookie"', "token.header"),
+        ("WELCOME10 = 1", "WELCOME10 = 0", "coupons.WELCOME10"),
+        ("WELCOME10 = 1", "WELCOME10 = true", "coupons.WELCOME10"),
+        ("WELCOME10 = 1", 'WELCOME10 = "1"', "coupons.WELCOME10"),
+        ('coupon = "coupon"\n', "", "ledger.fields.coupon"),
         ("status = 200", "status = true", "status"),
         ("status = 200", "status = 302.5", "status"),
         ('currency = "EUR"', "currency = ", "TOML"),
@@ -48,3 +54,10 @@ def test_invalid_declaration_names_the_problem(old: str, new: str, message: str)
     assert old in TARGET
     with pytest.raises(DeclarationError, match=message):
         parse_declaration(TARGET.replace(old, new, 1))
+
+
+def test_coupons_are_optional() -> None:
+    text = TARGET.replace("[coupons]\nWELCOME10 = 1\n", "").replace('coupon = "coupon"\n', "")
+    target = parse_declaration(text)
+    assert target.coupons == {}
+    assert target.ledger.fields.coupon is None

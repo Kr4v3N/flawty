@@ -28,6 +28,15 @@ def test_entries_get_neutral_names(target: Declaration) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("coupon", "name"), [("WELCOME10", "coupon-1"), ("OTHER", None), (None, None)]
+)
+def test_coupon_gets_a_neutral_name(
+    target: Declaration, coupon: str | None, name: str | None
+) -> None:
+    assert read(target, ledger({**ROW, "coupon": coupon})).entries[0].coupon == name
+
+
 def test_names_are_stable_between_readings(target: Declaration) -> None:
     replies = iter([ledger(ROW), ledger({**ROW, "id": "new"}, ROW)])
     with recording_server(lambda path: next(replies)) as server:
@@ -49,6 +58,8 @@ def test_names_are_stable_between_readings(target: Declaration) -> None:
         ({"status": "maybe"}, LedgerError.UNKNOWN_STATUS),
         ({"currency": "USD"}, LedgerError.WRONG_CURRENCY),
         ({"id": None}, LedgerError.UNREADABLE),
+        ({"coupon": 7}, LedgerError.INVALID_COUPON),
+        ({"coupon": ["WELCOME10"]}, LedgerError.INVALID_COUPON),
     ],
 )
 def test_unusable_entry_becomes_an_error_code(

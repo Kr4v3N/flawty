@@ -1,4 +1,4 @@
-"""MCP server with a single tool. It checks a suspicion, it does not look for one."""
+"""MCP server with one tool per rule. They check a suspicion, they do not look for one."""
 
 import json
 import threading
@@ -9,17 +9,16 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from flawty.declaration import Declaration
 from flawty.guard import GuardError
+from flawty.model import Rule
 from flawty.replay import RecipeError, parse_recipe
 from flawty.report import build_report
 from flawty.runner import run_trial
 from flawty.session import SetupError
 
-DESCRIPTION = """\
-Check whether a sequence of HTTP steps makes the test shop refund a payment beyond its amount.
-
+STEPS_DESCRIPTION = """
 The shop is erased and a new account is created and logged in before the steps run. The
-steps must make exactly one payment and must not sign up or log in: flawty only reads the
-ledger of the account it created. Each step is an object:
+steps must not sign up or log in: flawty only reads the ledger of the account it created.
+Each step is an object:
 - method, path: the path starts with "/", without a host.
 - body: optional JSON value. headers: optional object.
 - success: {"status": 201}, the answer that means the step worked.
@@ -31,19 +30,45 @@ Returns a JSON report. CONFIRMED: the ledger shows the excess. NOT_PROVEN: these
 not show it, which does not mean the shop is safe. INCONCLUSIVE: the data does not allow a
 verdict."""
 
+REFUND_DESCRIPTION = (
+    """\
+Check whether a sequence of HTTP steps makes the test shop refund a payment beyond its amount.
+
+The steps must make exactly one payment.
+"""
+    + STEPS_DESCRIPTION
+)
+
+COUPON_DESCRIPTION = (
+    """\
+Check whether a sequence of HTTP steps uses a coupon more often than the shop allows.
+
+The operator declared the coupons and their limits per account. The steps must pay with the
+coupon and must not refund or cancel: many shops give a coupon back after a refund.
+"""
+    + STEPS_DESCRIPTION
+)
+
 
 def build_server(port: int, declaration: Declaration, credential: str) -> MCPServer:
     server = MCPServer("flawty", log_level="WARNING")
     one_trial_at_a_time = threading.Lock()  # Each trial erases the shop.
 
-    @server.tool(description=DESCRIPTION, structured_output=False)
-    def check_refund_limit(steps: list[dict[str, Any]]) -> str:
+    def check(steps: list[dict[str, Any]], rule: Rule) -> str:
         try:
             recipe = parse_recipe({"steps": steps})
             with one_trial_at_a_time:
-                trial = run_trial(port, declaration, recipe, credential)
+                trial = run_trial(port, declaration, recipe, credential, rule)
         except (RecipeError, SetupError, GuardError) as error:
             raise ToolError(str(error)) from None
         return json.dumps(build_report(trial), indent=2)
+
+    @server.tool(description=REFUND_DESCRIPTION, structured_output=False)
+    def check_refund_limit(steps: list[dict[str, Any]]) -> str:
+        return check(steps, Rule.REFUND_LIMIT)
+
+    @server.tool(description=COUPON_DESCRIPTION, structured_output=False)
+    def check_coupon_limit(steps: list[dict[str, Any]]) -> str:
+        return check(steps, Rule.COUPON_LIMIT)
 
     return server

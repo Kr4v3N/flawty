@@ -3,7 +3,7 @@
 import re
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, TypeVar
 
@@ -36,6 +36,7 @@ class LedgerFields:
     status: str
     amount: str
     currency: str
+    coupon: str | None = None
 
 
 @dataclass(frozen=True)
@@ -68,6 +69,8 @@ class Declaration:
     safe_fields: frozenset[str]
     safe_segments: frozenset[str]
     token: TokenSpec | None = None
+    coupons: Mapping[str, int] = field(default_factory=dict)
+    """How many payments of one account may use each coupon."""
 
 
 def parse_declaration(text: str) -> Declaration:
@@ -87,7 +90,10 @@ def parse_declaration(text: str) -> Declaration:
         safe_fields=trace.texts("safe_fields"),
         safe_segments=trace.texts("safe_segments"),
         token=_token(root.table("token")) if root.has("token") else None,
+        coupons=root.limits("coupons") if root.has("coupons") else {},
     )
+    if declaration.coupons and declaration.ledger.fields.coupon is None:
+        raise DeclarationError("ledger.fields.coupon: required when coupons are declared")
     for table in (root, account, trace):
         table.finish()
     return declaration
@@ -133,6 +139,14 @@ class _Table:
         except ValueError as error:
             raise DeclarationError(f"{self.prefix}{key}: {error}") from None
 
+    def limits(self, key: str) -> dict[str, int]:
+        table = self.table(key)
+        limits = {name: table.take(name, int) for name in tuple(table._data)}
+        for name, limit in limits.items():
+            if limit < 1:
+                raise DeclarationError(f"{table.prefix}{name}: expected at least 1")
+        return limits
+
     def finish(self) -> None:
         for key in self._data:
             raise DeclarationError(f"unknown key: {self.prefix}{key}")
@@ -158,7 +172,8 @@ def _ledger(table: _Table) -> LedgerSpec:
         revision=table.text("revision"),
         entries=table.text("entries"),
         fields=LedgerFields(
-            **{name: fields.text(name) for name in ("id", "type", "status", "amount", "currency")}
+            **{name: fields.text(name) for name in ("id", "type", "status", "amount", "currency")},
+            coupon=fields.text("coupon") if fields.has("coupon") else None,
         ),
         types=table.mapping("types", EntryType),
         statuses=table.mapping("statuses", EntryStatus),

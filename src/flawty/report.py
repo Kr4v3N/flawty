@@ -16,13 +16,15 @@ from flawty.model import (
     EntryType,
     Evidence,
     LedgerError,
+    Rule,
     Snapshot,
     StepOutcome,
 )
 from flawty.oracle import Decision, decide
 from flawty.runner import Trial
 
-FORMAT = "flawty-report/1"
+FORMAT = "flawty-report/2"
+COUPON = r"coupon-[0-9]{1,9}"
 
 
 class ReportError(Exception):
@@ -32,7 +34,7 @@ class ReportError(Exception):
 def build_report(trial: Trial) -> dict[str, Any]:
     return {
         "format": FORMAT,
-        **_conclusion(trial.decision),
+        **_conclusion(trial.evidence.rule, trial.decision),
         "evidence": asdict(trial.evidence),
         "trace": [asdict(exchange) for exchange in trial.trace],
     }
@@ -48,7 +50,7 @@ def verify_report(text: str) -> Decision:
     except (ValueError, TypeError, KeyError, RecursionError) as error:
         raise ReportError(f"not a valid report ({type(error).__name__})") from None
     decision = decide(evidence)
-    expected = _conclusion(decision)
+    expected = _conclusion(evidence.rule, decision)
     # Compared as text because True equals 1 in Python.
     found = json.dumps({key: report.get(key) for key in expected}, sort_keys=True)
     if found != json.dumps(expected, sort_keys=True):
@@ -58,28 +60,43 @@ def verify_report(text: str) -> Decision:
     return decision
 
 
-def _conclusion(decision: Decision) -> dict[str, Any]:
-    return {
-        "verdict": decision.verdict,
-        "reason": decision.reason,
-        "totals": {
+def _conclusion(rule: Rule, decision: Decision) -> dict[str, Any]:
+    if rule is Rule.COUPON_LIMIT:
+        totals = {"coupon_uses": decision.coupon_uses, "coupon_limit": decision.coupon_limit}
+    else:
+        totals = {
             "paid": decision.paid,
             "refunded": decision.refunded,
             "refund_count": decision.refund_count,
-        },
+        }
+    return {
+        "rule": rule,
+        "verdict": decision.verdict,
+        "reason": decision.reason,
+        "totals": totals,
         "step_anomaly": decision.step_anomaly,
     }
 
 
 def _evidence(data: Any) -> Evidence:
-    _expect_keys(data, {"currency", "before", "after", "confirmation", "steps"})
+    _expect_keys(
+        data, {"rule", "currency", "coupon_limits", "before", "after", "confirmation", "steps"}
+    )
     return Evidence(
+        rule=Rule(data["rule"]),
         currency=_match(data["currency"], r"[A-Z]{3}"),
+        coupon_limits=_coupon_limits(data["coupon_limits"]),
         before=_snapshot(data["before"]),
         after=_snapshot(data["after"]),
         confirmation=_snapshot(data["confirmation"]),
         steps=tuple(StepOutcome(step) for step in _list(data["steps"])),
     )
+
+
+def _coupon_limits(data: Any) -> dict[str, int]:
+    if not isinstance(data, Mapping) or any(_integer(limit) < 1 for limit in data.values()):
+        raise ValueError("unexpected limits")
+    return {_match(name, COUPON): limit for name, limit in data.items()}
 
 
 def _snapshot(data: Any) -> Snapshot:
@@ -93,13 +110,14 @@ def _snapshot(data: Any) -> Snapshot:
 
 
 def _entry(data: Any) -> Entry:
-    _expect_keys(data, {"id", "type", "status", "amount", "currency"})
+    _expect_keys(data, {"id", "type", "status", "amount", "currency", "coupon"})
     return Entry(
         id=_match(data["id"], r"entry-[0-9]{1,9}"),
         type=EntryType(data["type"]),
         status=EntryStatus(data["status"]),
         amount=_integer(data["amount"]),
         currency=_match(data["currency"], r"[A-Z]{3}"),
+        coupon=None if data["coupon"] is None else _match(data["coupon"], COUPON),
     )
 
 

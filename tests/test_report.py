@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from flawty.declaration import Declaration
+from flawty.model import Rule
 from flawty.oracle import Verdict
 from flawty.replay import parse_recipe
 from flawty.report import ReportError, build_report, verify_report
@@ -101,3 +102,37 @@ def test_report_contains_no_secret_and_no_target_identifier(report: Any) -> None
 def test_example_report_matches_a_real_run(report: Any) -> None:
     example = Path(__file__).parent.parent / "examples/report.json"
     assert json.loads(example.read_text()) == json.loads(json.dumps(report))
+
+
+@pytest.fixture
+def coupon_report(shop_port: int, target: Declaration) -> Any:
+    recipe = json.loads((Path(__file__).parent.parent / "examples/coupon-recipe.json").read_text())
+    steps = parse_recipe(recipe)
+    trial = run_trial(shop_port, target, steps, LEDGER_TOKEN, Rule.COUPON_LIMIT, settle_seconds=0)
+    return build_report(trial)
+
+
+def test_coupon_report_shows_uses_and_limit(coupon_report: Any) -> None:
+    assert coupon_report["rule"] == "coupon_limit"
+    assert coupon_report["totals"] == {"coupon_uses": 2, "coupon_limit": 1}
+    assert verify_report(json.dumps(coupon_report)).verdict is Verdict.CONFIRMED
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda e: e.update(rule="refund_limit"),
+        lambda e: e.update(rule="other"),
+        lambda e: e["coupon_limits"].update({"coupon-1": 2}),
+        lambda e: e["coupon_limits"].update({"coupon-1": 0}),
+        lambda e: e["coupon_limits"].update({"coupon-1": True}),
+        lambda e: e["coupon_limits"].update({"WELCOME10": 1}),
+        lambda e: e["after"]["entries"][0].update(coupon="WELCOME10"),
+    ],
+)
+def test_altered_coupon_evidence_is_rejected(
+    coupon_report: Any, change: Callable[[Any], None]
+) -> None:
+    change(coupon_report["evidence"])
+    with pytest.raises(ReportError):
+        verify_report(json.dumps(coupon_report))

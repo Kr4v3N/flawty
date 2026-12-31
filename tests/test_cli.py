@@ -69,3 +69,18 @@ def test_unreadable_recipe_is_explained(
     target = str(EXAMPLES / "target.toml")
     assert main(["run", "--port", "1", "--target", target, "--recipe", str(recipe)]) == 2
     assert "recipe" in capsys.readouterr().err
+
+
+def test_coupon_rule_from_the_command_line(
+    shop_port: int,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("FLAWTY_LAB_LEDGER_TOKEN", LEDGER_TOKEN)
+    recipe, report = str(EXAMPLES / "coupon-recipe.json"), str(tmp_path / "report.json")
+    arguments = ["--rule", "coupon_limit", "--recipe", recipe, "--output", report]
+    assert run(shop_port, *arguments) == 0
+    assert "used 2 time(s), limit 1" in capsys.readouterr().out
+    assert main(["verify", report]) == 0
+    assert "WELCOME10" not in Path(report).read_text()
