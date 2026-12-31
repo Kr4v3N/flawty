@@ -151,3 +151,28 @@ def test_unknown_route_is_not_found(shop: Shopper) -> None:
 def test_empty_operator_token_is_rejected() -> None:
     with pytest.raises(ValueError), running_shop(""):
         pass
+
+
+def test_web_page_is_self_contained(shop: Shopper) -> None:
+    response = shop.client.request("GET", "/")
+    page = response.body.decode()
+    assert response.status == 200
+    assert (response.header("Content-Type") or "").startswith("text/html")
+    assert "default-src 'none'" in (response.header("Content-Security-Policy") or "")
+    assert "http://" not in page and "https://" not in page
+
+
+def test_account_page_lists_only_its_own_entries(shop: Shopper) -> None:
+    assert shop.client.request("GET", "/account").status == 401
+    shop.sign_up("bob")
+    shop.pay(900)
+    shop.sign_up("ana")
+    payment = shop.pay(5000)
+    shop.refund(payment, 100)
+    response = shop.client.request("GET", "/account", shop.headers)
+    account = json.loads(response.body)
+    assert account["username"] == "ana"
+    assert [(e["type"], e["amount"], e["payment_id"]) for e in account["entries"]] == [
+        ("payment", 5000, None),
+        ("refund", 100, payment),
+    ]

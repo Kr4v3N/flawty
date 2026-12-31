@@ -15,11 +15,21 @@ import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 
 CURRENCY = "EUR"
 MAX_BODY_BYTES = 64 * 1024
 MAX_AMOUNT = 10**9
+
+PAGE = (Path(__file__).parent / "index.html").read_bytes()
+PAGE_HEADERS = {
+    "Content-Type": "text/html; charset=utf-8",
+    "Content-Security-Policy": (
+        "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';"
+        " connect-src 'self'; img-src data:; base-uri 'none'; frame-ancestors 'none'"
+    ),
+}
 
 _SCHEMA = """
 CREATE TABLE accounts (id INTEGER PRIMARY KEY, username TEXT UNIQUE, password TEXT);
@@ -143,6 +153,19 @@ class Shop:
             "entries": [dict(zip(names, row, strict=True)) for row in rows],
         }
 
+    def account(self, account: int) -> dict[str, Any]:
+        """What the account holder sees, including which payment a refund belongs to."""
+        username = self._db.execute(
+            "SELECT username FROM accounts WHERE id = ?", (account,)
+        ).fetchone()[0]
+        rows = self._db.execute(
+            "SELECT id, type, status, amount, payment_id FROM entries"
+            " WHERE account_id = ? ORDER BY rowid",
+            (account,),
+        ).fetchall()
+        names = ("id", "type", "status", "amount", "payment_id")
+        return {"username": username, "entries": [dict(zip(names, r, strict=True)) for r in rows]}
+
 
 def _credentials(data: dict[str, Any]) -> tuple[str, str]:
     username, password = data.get("username"), data.get("password")
@@ -177,6 +200,8 @@ def route(shop: Shop, method: str, path: str, headers: Any, data: dict[str, Any]
     if (method, path) == ("POST", "/login"):
         cookie = f"session={shop.login(data)}; HttpOnly; SameSite=Strict; Path=/"
         return 200, {"status": "ok"}, {"Set-Cookie": cookie}
+    if (method, path) == ("GET", "/account"):
+        return 200, shop.account(shop.account_of(headers.get("Cookie", ""))), {}
     if (method, path) == ("POST", "/payments"):
         account = shop.account_of(headers.get("Cookie", ""))
         amount = _amount(data)
@@ -197,6 +222,9 @@ def _server(shop: Shop, host: str, port: int) -> ThreadingHTTPServer:
         timeout = 10
 
         def _handle(self) -> None:
+            if (self.command, self.path) == ("GET", "/"):
+                self._send(200, PAGE, PAGE_HEADERS)
+                return
             try:
                 data = self._read_json()
                 with shop.lock:
@@ -206,10 +234,12 @@ def _server(shop: Shop, host: str, port: int) -> ThreadingHTTPServer:
             except ShopError as error:
                 status, payload, extra = error.status, {"error": error.code}, {}
             body = b"" if payload is None else json.dumps(payload).encode()
+            self._send(status, body, {"Content-Type": "application/json"} | extra)
+
+        def _send(self, status: int, body: bytes, headers: dict[str, str]) -> None:
             self.send_response(status)
-            for name, value in extra.items():
+            for name, value in headers.items():
                 self.send_header(name, value)
-            self.send_header("Content-Type", "application/json")
             if status != 204:
                 self.send_header("Content-Length", str(len(body)))
             self.end_headers()
