@@ -27,13 +27,21 @@ class Shopper:
         assert response.status == 200
         self.headers = {"Cookie": (response.header("Set-Cookie") or "").split(";")[0]}
 
+    def token(self) -> str:
+        response = self.client.request("GET", "/token", self.headers)
+        assert response.status == 200
+        return str(json.loads(response.body)["token"])
+
+    def act(self, path: str, data: Any) -> Response:
+        return self.post(path, data, {**self.headers, "X-Action-Token": self.token()})
+
     def pay(self, amount: int) -> str:
-        response = self.post("/payments", {"amount": amount})
+        response = self.act("/payments", {"amount": amount})
         assert response.status == 201
         return str(json.loads(response.body)["payment_id"])
 
     def refund(self, payment: str, amount: int) -> Response:
-        return self.post(f"/payments/{payment}/refunds", {"amount": amount})
+        return self.act(f"/payments/{payment}/refunds", {"amount": amount})
 
     def ledger(self, name: str) -> Any:
         response = self.client.request("GET", f"/admin/accounts/{name}/ledger", ADMIN)
@@ -98,7 +106,7 @@ def test_even_the_vulnerable_shop_refuses_a_single_refund_above_the_payment(shop
 
 def test_goodwill_credit_is_recorded_with_its_own_type(shop: Shopper) -> None:
     shop.sign_up("ana")
-    assert shop.post("/credits", {"amount": 500}).status == 201
+    assert shop.act("/credits", {"amount": 500}).status == 201
     assert shop.ledger("ana")["entries"][0]["type"] == "credit"
 
 
@@ -113,7 +121,7 @@ def test_accounts_are_isolated(shop: Shopper) -> None:
 @pytest.mark.parametrize("amount", [0, -5, 1.5, "10", True, None])
 def test_invalid_amount_is_refused(shop: Shopper, amount: Any) -> None:
     shop.sign_up("ana")
-    assert shop.post("/payments", {"amount": amount}).status == 400
+    assert shop.act("/payments", {"amount": amount}).status == 400
 
 
 def test_login_is_required_to_pay(shop: Shopper) -> None:
@@ -176,3 +184,20 @@ def test_account_page_lists_only_its_own_entries(shop: Shopper) -> None:
         ("payment", 5000, None),
         ("refund", 100, payment),
     ]
+
+
+def test_action_token_works_once_and_only_for_its_account(shop: Shopper) -> None:
+    shop.sign_up("ana")
+    token = shop.token()
+    shop.sign_up("bob")
+
+    def pay(value: str) -> tuple[int, Any]:
+        headers = {**shop.headers, "X-Action-Token": value}
+        response = shop.post("/payments", {"amount": 5}, headers)
+        return response.status, json.loads(response.body).get("error")
+
+    assert pay(token) == (403, "invalid_token")
+    assert pay("") == (403, "invalid_token")
+    own = shop.token()
+    assert pay(own) == (201, None)
+    assert pay(own) == (403, "invalid_token")

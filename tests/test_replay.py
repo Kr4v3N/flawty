@@ -7,7 +7,7 @@ from urllib.parse import quote
 import pytest
 
 from tests.support import Reply, recording_server
-from valkeep.declaration import Declaration
+from valkeep.declaration import Declaration, TokenSpec
 from valkeep.guard import LocalClient
 from valkeep.model import StepOutcome
 from valkeep.replay import MASK, MAX_STEPS, Exchange, RecipeError, parse_recipe, replay
@@ -27,6 +27,12 @@ REFUND = {
     "success": {"status": 201},
     "refusal": {"status": 409, "contains": "refund_exceeds_payment"},
 }
+
+
+@pytest.fixture
+def target(target: Declaration) -> Declaration:
+    """Most tests here answer every path the same way, so they do without a token."""
+    return replace(target, token=None)
 
 
 def steps(*items: Any) -> dict[str, Any]:
@@ -194,3 +200,52 @@ def test_nothing_is_safe_by_default(target: Declaration) -> None:
     closed = replace(target, safe_fields=frozenset(), safe_segments=frozenset())
     _, exchanges, _, _ = run(closed, steps(PAY), lambda path: answer(201, {"payment_id": "x"}))
     assert (exchanges[0].path, exchanges[0].request, exchanges[0].response) == (f"/{MASK}", {}, {})
+
+
+def with_token(target: Declaration) -> Declaration:
+    spec = TokenSpec("/token", "token", "X-Action-Token", 403, "invalid_token")
+    return replace(target, token=spec)
+
+
+def test_each_action_gets_a_fresh_token(target: Declaration) -> None:
+    tokens = iter(["t1", "t2"])
+
+    def reply(path: str) -> Reply:
+        if path == "/token":
+            return answer(200, {"token": next(tokens)})
+        return answer(201, {"payment_id": "p1"})
+
+    read = {"method": "GET", "path": "/payments", "success": {"status": 201}}
+    own = {**PAY, "headers": {"x-action-token": "stale"}}
+    with recording_server(reply) as server:
+        declared = with_token(target)
+        session = Session(LocalClient(server.port), declared)
+        exchanges = replay(session, parse_recipe(steps(own, read, REFUND)), declared)
+    assert [e.outcome for e in exchanges] == [StepOutcome.SUCCESS] * 3
+    assert server.paths == ["/token", "/payments", "/payments", "/token", "/payments/p1/refunds"]
+    assert [h.get_all("X-Action-Token") for h in server.headers] == [
+        None,
+        ["t1"],
+        None,
+        None,
+        ["t2"],
+    ]
+
+
+@pytest.mark.parametrize(
+    "token_reply",
+    [answer(500, {}), answer(200, {}), (200, {}, b"x"), answer(200, {"token": "a\r\nX: b"})],
+)
+def test_unavailable_token_stops_before_the_action(target: Declaration, token_reply: Reply) -> None:
+    outcomes, _, paths, _ = run(with_token(target), steps(PAY), lambda path: token_reply)
+    assert (outcomes, paths) == ([StepOutcome.TOKEN_UNHANDLED], ["/token"])
+
+
+def test_rejected_token_is_never_taken_for_a_business_refusal(target: Declaration) -> None:
+    pay = {**PAY, "refusal": {"status": 403, "contains": "invalid"}}
+
+    def reply(path: str) -> Reply:
+        return answer(200, {"token": "t"}) if path == "/token" else answer(403, "invalid_token")
+
+    outcomes, _, _, _ = run(with_token(target), steps(pay), reply)
+    assert outcomes == [StepOutcome.TOKEN_UNHANDLED]

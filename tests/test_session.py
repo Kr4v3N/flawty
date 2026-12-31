@@ -12,7 +12,7 @@ def test_each_session_logs_in_with_a_new_account(shop_port: int, target: Declara
     sessions = [Session(LocalClient(shop_port), target) for _ in range(2)]
     for session in sessions:
         session.open()
-        assert session.request("POST", "/payments", {}, b'{"amount": 5}').status == 201
+        assert session.request("GET", "/account").status == 200
     assert sessions[0].username != sessions[1].username
 
 

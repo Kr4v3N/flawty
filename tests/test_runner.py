@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -58,6 +59,11 @@ def test_undeclared_answer_is_inconclusive(fixed_shop_port: int, target: Declara
     del recipe["steps"][2]["refusal"]
     decision = trial(fixed_shop_port, target, recipe).decision
     assert (decision.verdict, decision.reason) == (Verdict.INCONCLUSIVE, Reason.STEP_ANOMALY)
+
+
+def test_token_that_is_not_declared_is_inconclusive(shop_port: int, target: Declaration) -> None:
+    decision = trial(shop_port, replace(target, token=None)).decision
+    assert decision.verdict is Verdict.INCONCLUSIVE
 
 
 def test_wrong_operator_credential_stops_the_trial(shop_port: int, target: Declaration) -> None:

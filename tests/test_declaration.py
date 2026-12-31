@@ -17,6 +17,13 @@ def test_example_target_is_valid() -> None:
     assert target.ledger.types["refund"] is EntryType.REFUND
     assert target.ledger.statuses["settled"] is EntryStatus.SETTLED
     assert "amount" in target.safe_fields
+    assert target.token is not None
+    assert (target.token.path, target.token.header) == ("/token", "X-Action-Token")
+
+
+def test_token_is_optional() -> None:
+    start, end = TARGET.index("[token]"), TARGET.index("[ledger]")
+    assert parse_declaration(TARGET[:start] + TARGET[end:]).token is None
 
 
 @pytest.mark.parametrize(
@@ -30,6 +37,8 @@ def test_example_target_is_valid() -> None:
         ('path = "/login"', 'path = "/login/${secret}"', "login"),
         ('refund = "refund"', 'refund = "money"', "ledger.types"),
         ('settled = "settled"', 'settled = "maybe"', "ledger.statuses"),
+        ('header = "X-Action-Token"', 'header = "Host"', "token.header"),
+        ('header = "X-Action-Token"', 'header = "Cookie"', "token.header"),
         ("status = 200", "status = true", "status"),
         ("status = 200", "status = 302.5", "status"),
         ('currency = "EUR"', "currency = ", "TOML"),

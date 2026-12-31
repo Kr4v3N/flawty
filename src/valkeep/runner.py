@@ -1,5 +1,6 @@
 """One trial: clean target, new account, recipe, ledger before and after, verdict."""
 
+import json
 import time
 from dataclasses import dataclass
 
@@ -32,7 +33,8 @@ def run_trial(
     client = LocalClient(port)
     client.require_lab()
     reset = declaration.reset
-    status = client.request(reset.method, reset.path, bearer(credential)).status
+    body = None if reset.body is None else json.dumps(reset.body).encode()
+    status = client.request(reset.method, reset.path, bearer(credential), body).status
     if status != reset.status:
         raise SetupError(f"reset failed with status {status}")
 

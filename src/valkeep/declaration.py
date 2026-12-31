@@ -14,6 +14,7 @@ from valkeep.template import fill_path, references
 E = TypeVar("E", bound=StrEnum)
 
 ACCOUNT_VALUES = ("username", "password")
+SESSION_HEADERS = frozenset({"authorization", "cookie"})
 
 
 class DeclarationError(Exception):
@@ -48,6 +49,15 @@ class LedgerSpec:
 
 
 @dataclass(frozen=True)
+class TokenSpec:
+    path: str
+    field: str
+    header: str
+    rejected_status: int
+    rejected_contains: str
+
+
+@dataclass(frozen=True)
 class Declaration:
     currency: str
     credential_env: str
@@ -57,6 +67,7 @@ class Declaration:
     ledger: LedgerSpec
     safe_fields: frozenset[str]
     safe_segments: frozenset[str]
+    token: TokenSpec | None = None
 
 
 def parse_declaration(text: str) -> Declaration:
@@ -75,6 +86,7 @@ def parse_declaration(text: str) -> Declaration:
         ledger=_ledger(root.table("ledger")),
         safe_fields=trace.texts("safe_fields"),
         safe_segments=trace.texts("safe_segments"),
+        token=_token(root.table("token")) if root.has("token") else None,
     )
     for table in (root, account, trace):
         table.finish()
@@ -94,8 +106,11 @@ class _Table:
             raise DeclarationError(f"{self.prefix}{key}: expected a {kind.__name__}")
         return value
 
+    def has(self, key: str) -> bool:
+        return key in self._data
+
     def optional(self, key: str, kind: type) -> Any:
-        return self.take(key, kind) if key in self._data else None
+        return self.take(key, kind) if self.has(key) else None
 
     def text(self, key: str, pattern: str = r".+") -> str:
         value = str(self.take(key, str))
@@ -152,6 +167,28 @@ def _ledger(table: _Table) -> LedgerSpec:
     table.finish()
     _check_references(spec.path, ("username",), table.prefix)
     _check_target("GET", spec.path, table.prefix)
+    return spec
+
+
+def _token(table: _Table) -> TokenSpec:
+    rejected = table.table("rejected")
+    spec = TokenSpec(
+        path=table.text("path"),
+        field=table.text("field"),
+        header=table.text("header"),
+        rejected_status=rejected.take("status", int),
+        rejected_contains=rejected.text("contains"),
+    )
+    rejected.finish()
+    table.finish()
+    _check_references(spec.path, (), table.prefix)
+    _check_target("GET", spec.path, table.prefix)
+    try:
+        check_request("GET", "/", {spec.header: "x"})
+    except GuardError as error:
+        raise DeclarationError(f"{table.prefix}header: {error}") from None
+    if spec.header.lower() in SESSION_HEADERS:
+        raise DeclarationError(f"{table.prefix}header: managed by valkeep")
     return spec
 
 

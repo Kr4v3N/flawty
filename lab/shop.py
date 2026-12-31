@@ -34,6 +34,7 @@ PAGE_HEADERS = {
 _SCHEMA = """
 CREATE TABLE accounts (id INTEGER PRIMARY KEY, username TEXT UNIQUE, password TEXT);
 CREATE TABLE sessions (token TEXT PRIMARY KEY, account_id INTEGER);
+CREATE TABLE tokens (token TEXT PRIMARY KEY, account_id INTEGER);
 CREATE TABLE entries (
     id TEXT PRIMARY KEY, account_id INTEGER, type TEXT, status TEXT,
     amount INTEGER, currency TEXT, payment_id TEXT
@@ -110,6 +111,22 @@ class Shop:
         if not row:
             raise ShopError(401, "login_required")
         return int(row[0])
+
+    def new_token(self, account: int) -> str:
+        token = secrets.token_hex(16)
+        self._db.execute("INSERT INTO tokens VALUES (?, ?)", (token, account))
+        return token
+
+    def acting_account(self, headers: Any) -> int:
+        """The account behind a request that moves money. Uses up its one-time token."""
+        account = self.account_of(headers.get("Cookie", ""))
+        used = self._db.execute(
+            "DELETE FROM tokens WHERE token = ? AND account_id = ?",
+            (headers.get("X-Action-Token", ""), account),
+        )
+        if used.rowcount != 1:
+            raise ShopError(403, "invalid_token")
+        return account
 
     def add_entry(self, account: int, kind: str, amount: int, payment: str | None = None) -> str:
         entry_id = f"{kind}_{secrets.token_hex(8)}"
@@ -202,17 +219,19 @@ def route(shop: Shop, method: str, path: str, headers: Any, data: dict[str, Any]
         return 200, {"status": "ok"}, {"Set-Cookie": cookie}
     if (method, path) == ("GET", "/account"):
         return 200, shop.account(shop.account_of(headers.get("Cookie", ""))), {}
+    if (method, path) == ("GET", "/token"):
+        return 200, {"token": shop.new_token(shop.account_of(headers.get("Cookie", "")))}, {}
     if (method, path) == ("POST", "/payments"):
-        account = shop.account_of(headers.get("Cookie", ""))
+        account = shop.acting_account(headers)
         amount = _amount(data)
         payment = shop.add_entry(account, "payment", amount)
         return 201, {"payment_id": payment, "amount": amount}, {}
     if (method, path) == ("POST", "/credits"):
-        account = shop.account_of(headers.get("Cookie", ""))
+        account = shop.acting_account(headers)
         return 201, {"credit_id": shop.add_entry(account, "credit", _amount(data))}, {}
     refund = re.fullmatch(r"/payments/([A-Za-z0-9_]+)/refunds", path)
     if method == "POST" and refund:
-        account = shop.account_of(headers.get("Cookie", ""))
+        account = shop.acting_account(headers)
         return 201, {"refund_id": shop.refund(account, refund[1], _amount(data))}, {}
     raise ShopError(404, "not_found")
 

@@ -115,10 +115,15 @@ const MESSAGES = {
   invalid_amount: "Enter an amount above zero, such as 12.50.",
 };
 
-async function call(method, path, data) {
-  const response = await fetch(path, { method, body: data && JSON.stringify(data) });
+async function call(method, path, data, headers) {
+  const response = await fetch(path, { method, headers, body: data && JSON.stringify(data) });
   const body = response.status === 204 ? {} : await response.json();
   return { ok: response.ok, status: response.status, body };
+}
+
+async function act(path, data) {
+  const { body } = await call("GET", "/token");
+  return call("POST", path, data, { "X-Action-Token": body.token || "" });
 }
 
 function show(element, text) {
@@ -172,7 +177,7 @@ function orderCard(payment, number, entries) {
     event.preventDefault();
     const amount = Math.round(Number(part("input").value.replace(",", ".")) * 100);
     part("button").disabled = true;
-    const answer = await call("POST", "/payments/" + payment.id + "/refunds", { amount });
+    const answer = await act("/payments/" + payment.id + "/refunds", { amount });
     part("button").disabled = false;
     if (answer.ok) await refresh();
     else show(part(".error"), MESSAGES[answer.body.error] || "The refund failed. Reload the page and try again.");
@@ -183,7 +188,7 @@ function orderCard(payment, number, entries) {
 for (const button of document.querySelectorAll("[data-buy]")) {
   button.addEventListener("click", async () => {
     button.disabled = true;
-    const answer = await call("POST", "/payments", { amount: Number(button.dataset.buy) });
+    const answer = await act("/payments", { amount: Number(button.dataset.buy) });
     button.disabled = false;
     show($("problem"), answer.ok ? "" : "The payment failed. Reload the page and try again.");
     if (answer.ok) await refresh();

@@ -4,6 +4,7 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 Reply = tuple[int, dict[str, str], bytes]
@@ -14,6 +15,7 @@ class Recorder:
     port: int = 0
     paths: list[str] = field(default_factory=list)
     bodies: list[bytes] = field(default_factory=list)
+    headers: list[Message] = field(default_factory=list)
 
 
 @contextmanager
@@ -25,6 +27,7 @@ def recording_server(
     class Handler(BaseHTTPRequestHandler):
         def _answer(self) -> None:
             recorder.paths.append(self.path)
+            recorder.headers.append(self.headers)
             recorder.bodies.append(self.rfile.read(int(self.headers.get("Content-Length", 0))))
             status, headers, body = reply(self.path)
             self.send_response(status)
