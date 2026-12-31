@@ -36,7 +36,7 @@ in a pack: e-commerce first, in depth, then fintech or booking.
 | Replay, ledger reading, reports that can be re-checked offline | **Available in v0.5** |
 | MCP server, to plug in an AI agent | **Available in v0.5** |
 | Vulnerable test shop with a repaired mode | **Available in v0.5** |
-| Test on an open source shop that we did not write | Next |
+| Test on an open source shop that we did not write: [flawty-lab](https://github.com/Kr4v3N/flawty-lab) | **Started**, coupon rule only |
 | More e-commerce rules: single-use tokens, quantities, returned value | Planned |
 | Integration with [Decepticon](https://github.com/BitterSecurity/Decepticon), an autonomous red team agent | Planned |
 | Generic engine with domain packs, then fintech or booking | Planned |
@@ -145,6 +145,7 @@ MCP server over standard input and output:
 - [Architecture](docs/architecture.md)
 - [Report format and decision rules](docs/proof-format.md)
 - [Traps of the test shop](docs/lab-traps.md) (spoiler)
+- [flawty-lab](https://github.com/Kr4v3N/flawty-lab): flawty on a shop engine we did not write, with a case study
 - [Target and recipe format](docs/declaration-format.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
 
