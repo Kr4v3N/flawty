@@ -13,11 +13,19 @@ complete and commented. Unknown keys are refused.
 | `[token]` | Optional one-time token, renewed before each step other than GET |
 | `[ledger]` | Where the ledger is, and how to translate its fields, types and statuses |
 | `[coupons]` | Optional. How many payments of one account may use each coupon: `WELCOME10 = 1`. Needs `ledger.fields.coupon` |
+| `[catalogue]` | Optional. The authoritative product prices for the charge rule: a `path`, the `products` list key, and `fields.product`, `fields.price` |
 | `[trace]` | The only field names and path segments shown in clear in the report |
 
 The login must return a session cookie. The ledger must give amounts as integers in minor
 units, an integer `revision` that changes with each new entry, and must never modify a past
 entry.
+
+For the charge rule, declare three things together: `ledger.fields.lines` (the key on a
+payment that holds its order lines), a `[ledger.fields.line]` table (`product`, `unit_price`,
+`quantity`), and a `[catalogue]` section. flawty reads the catalogue apart from any order and
+compares each settled line's recorded `unit_price` to it. The two prices must be on the same
+basis: undiscounted and with the same tax treatment. A genuine per-line discount written into
+`unit_price` is out of scope. See [examples/charge-target.toml](../examples/charge-target.toml).
 
 ## Recipe
 
@@ -32,13 +40,14 @@ A JSON object with 1 to 20 `steps`. See [examples/recipe.json](../examples/recip
 | `capture` | no | `{"name": "field.0.id"}`, a value of the response reused as `${name}` |
 
 flawty manages the account, the session cookie and the token. A recipe cannot set the
-`Cookie` or `Authorization` headers. For the refund rule it must make at least one payment.
+`Cookie` or `Authorization` headers. For the refund rule it must make at least one payment;
+for the charge rule it must place at least one paid order that carries lines.
 It must not sign up or log in either: flawty only reads the ledger of the account it created,
 so it would miss what another account does.
 
 ## Connect another shop
 
-flawty 0.6 only accepts a test shop on `127.0.0.1` that answers `{"service": "flawty-lab"}` on
+flawty only accepts a test shop on `127.0.0.1` that answers `{"service": "flawty-lab"}` on
 `GET /.well-known/flawty-lab`. This marker says that the shop is there to be tested and reset.
 Never add it to a shop that holds real data.
 
