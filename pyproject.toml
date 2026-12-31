@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "valkeep"
-version = "0.5.0.dev0"
-description = "Verifier that turns a suspected payment-logic flaw into evidence anyone can re-check, with no AI in the verdict."
+version = "0.5.0"
+description = "Proof engine for business logic flaws: AI agents find them, valkeep proves them, with no AI in the verdict."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
