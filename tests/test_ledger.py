@@ -3,11 +3,11 @@ from typing import Any
 
 import pytest
 
+from flawty.declaration import Declaration
+from flawty.guard import LocalClient
+from flawty.ledger import LedgerReader
+from flawty.model import Entry, EntryStatus, EntryType, LedgerError, Snapshot
 from tests.support import Reply, recording_server
-from valkeep.declaration import Declaration
-from valkeep.guard import LocalClient
-from valkeep.ledger import LedgerReader
-from valkeep.model import Entry, EntryStatus, EntryType, LedgerError, Snapshot
 
 ROW = {"id": "pay_9", "type": "payment", "status": "settled", "amount": 5000, "currency": "EUR"}
 

@@ -4,13 +4,13 @@ import json
 import time
 from dataclasses import dataclass
 
-from valkeep.declaration import Declaration
-from valkeep.guard import LocalClient
-from valkeep.ledger import LedgerReader, bearer
-from valkeep.model import Evidence
-from valkeep.oracle import Decision, decide
-from valkeep.replay import Exchange, Step, replay
-from valkeep.session import Session, SetupError
+from flawty.declaration import Declaration
+from flawty.guard import LocalClient
+from flawty.ledger import LedgerReader, bearer
+from flawty.model import Evidence
+from flawty.oracle import Decision, decide
+from flawty.replay import Exchange, Step, replay
+from flawty.session import Session, SetupError
 
 SETTLE_SECONDS = 0.5
 

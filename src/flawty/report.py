@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from dataclasses import asdict
 from typing import Any
 
-from valkeep.model import (
+from flawty.model import (
     Entry,
     EntryStatus,
     EntryType,
@@ -19,10 +19,10 @@ from valkeep.model import (
     Snapshot,
     StepOutcome,
 )
-from valkeep.oracle import Decision, decide
-from valkeep.runner import Trial
+from flawty.oracle import Decision, decide
+from flawty.runner import Trial
 
-FORMAT = "valkeep-report/1"
+FORMAT = "flawty-report/1"
 
 
 class ReportError(Exception):

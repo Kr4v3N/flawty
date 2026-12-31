@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from enum import StrEnum
 
-from valkeep.model import Entry, EntryStatus, EntryType, Evidence, Snapshot, StepOutcome
+from flawty.model import Entry, EntryStatus, EntryType, Evidence, Snapshot, StepOutcome
 
 
 class Verdict(StrEnum):

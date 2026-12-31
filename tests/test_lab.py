@@ -6,8 +6,8 @@ from typing import Any
 import pytest
 
 import lab.shop
+from flawty.guard import LocalClient, Response
 from lab.shop import running_shop
-from valkeep.guard import LocalClient, Response
 
 TOKEN = "test-ledger-token"
 ADMIN = {"Authorization": f"Bearer {TOKEN}"}

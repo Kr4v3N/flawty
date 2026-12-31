@@ -1,7 +1,7 @@
 """A tiny shop with one deliberate flaw: it never checks the refunded total.
 
 Each refund is compared with the payment on its own, so several valid refunds
-can add up to more than what was paid. Set VALKEEP_LAB_FIXED=1 to repair it.
+can add up to more than what was paid. Set FLAWTY_LAB_FIXED=1 to repair it.
 """
 
 import hmac
@@ -205,8 +205,8 @@ def _amount(data: dict[str, Any]) -> int:
 
 
 def route(shop: Shop, method: str, path: str, headers: Any, data: dict[str, Any]) -> Answer:
-    if (method, path) == ("GET", "/.well-known/valkeep-lab"):
-        return 200, {"service": "valkeep-lab"}, {}
+    if (method, path) == ("GET", "/.well-known/flawty-lab"):
+        return 200, {"service": "flawty-lab"}, {}
     if path.startswith("/admin/"):
         shop.require_operator(headers.get("Authorization", ""))
         ledger = re.fullmatch(r"/admin/accounts/([A-Za-z0-9_-]+)/ledger", path)
@@ -308,13 +308,13 @@ def running_shop(ledger_token: str, *, fixed: bool = False) -> Iterator[int]:
 
 
 def main() -> None:
-    token = os.environ.get("VALKEEP_LAB_LEDGER_TOKEN", "")
+    token = os.environ.get("FLAWTY_LAB_LEDGER_TOKEN", "")
     if not token:
-        sys.exit("Set VALKEEP_LAB_LEDGER_TOKEN to a value of your choice.")
-    fixed = os.environ.get("VALKEEP_LAB_FIXED") == "1"
-    host = os.environ.get("VALKEEP_LAB_BIND", "127.0.0.1")
+        sys.exit("Set FLAWTY_LAB_LEDGER_TOKEN to a value of your choice.")
+    fixed = os.environ.get("FLAWTY_LAB_FIXED") == "1"
+    host = os.environ.get("FLAWTY_LAB_BIND", "127.0.0.1")
     with _server(Shop(token, fixed), host, 8080) as server:
-        print(f"valkeep lab ready ({'fixed' if fixed else 'vulnerable'})", flush=True)
+        print(f"flawty lab ready ({'fixed' if fixed else 'vulnerable'})", flush=True)
         server.serve_forever()
 
 

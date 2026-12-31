@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
+from flawty.declaration import Declaration, parse_declaration
 from lab.shop import running_shop
-from valkeep.declaration import Declaration, parse_declaration
 
 LEDGER_TOKEN = "test-ledger-token"
 

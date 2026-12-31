@@ -1,1 +1,1 @@
-"""Deliberately vulnerable shop used to test valkeep. Never expose it."""
+"""Deliberately vulnerable shop used to test flawty. Never expose it."""

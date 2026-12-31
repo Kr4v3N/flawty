@@ -30,6 +30,6 @@ A JSON object with 1 to 20 `steps`. See [examples/recipe.json](../examples/recip
 | `body`, `headers` | no | JSON body and extra headers |
 | `capture` | no | `{"name": "field.0.id"}`, a value of the response reused as `${name}` |
 
-valkeep manages the account, the session cookie and the token. A recipe cannot set the
-`Cookie` or `Authorization` headers, and must make exactly one payment. It must not sign up or log in either: valkeep only
+flawty manages the account, the session cookie and the token. A recipe cannot set the
+`Cookie` or `Authorization` headers, and must make exactly one payment. It must not sign up or log in either: flawty only
 reads the ledger of the account it created, so it would miss what another account does.

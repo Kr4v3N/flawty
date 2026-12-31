@@ -4,14 +4,14 @@ A report is a JSON object. See [a real one](../examples/report.json).
 
 | Key | Content |
 |---|---|
-| `format` | `valkeep-report/1` |
+| `format` | `flawty-report/1` |
 | `verdict`, `reason` | The conclusion |
 | `totals` | Settled payments and refunds, in minor units (cents) |
 | `step_anomaly` | Whether a step ended in an unexpected way |
 | `evidence` | Exactly what the verdict is based on |
 | `trace` | Masked HTTP exchanges, for the reader only |
 
-`valkeep verify` reads `evidence`, recomputes the conclusion and compares. It ignores
+`flawty verify` reads `evidence`, recomputes the conclusion and compares. It ignores
 `trace`. Exit code: 0 when the verdict follows from the data, 1 when it does not or when
 the report is malformed, 2 when the file cannot be read.
 

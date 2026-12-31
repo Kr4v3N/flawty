@@ -1,4 +1,4 @@
-"""The only HTTP client in valkeep. It can reach 127.0.0.1 and nothing else.
+"""The only HTTP client in flawty. It can reach 127.0.0.1 and nothing else.
 
 http.client is used on purpose: it ignores proxy variables and never follows
 redirects.
@@ -13,8 +13,8 @@ from dataclasses import dataclass
 HOST = "127.0.0.1"
 TIMEOUT_SECONDS = 10.0
 MAX_BODY_BYTES = 1024 * 1024
-LAB_MARKER_PATH = "/.well-known/valkeep-lab"
-LAB_SERVICE = "valkeep-lab"
+LAB_MARKER_PATH = "/.well-known/flawty-lab"
+LAB_SERVICE = "flawty-lab"
 
 _METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
 # One leading slash, then printable ASCII without space, backslash or fragment.
@@ -89,7 +89,7 @@ class LocalClient:
             or not isinstance(marker, dict)
             or marker.get("service") != LAB_SERVICE
         ):
-            raise GuardError("the service on this port is not a valkeep lab")
+            raise GuardError("the service on this port is not a flawty lab")
 
 
 def check_request(method: str, path: str, headers: Mapping[str, str]) -> None:

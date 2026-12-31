@@ -4,5 +4,5 @@ COPY images /app/lab/images
 WORKDIR /app
 USER 65534:65534
 # Listens on all container interfaces; compose publishes it on 127.0.0.1 only.
-ENV VALKEEP_LAB_BIND=0.0.0.0 PYTHONDONTWRITEBYTECODE=1
+ENV FLAWTY_LAB_BIND=0.0.0.0 PYTHONDONTWRITEBYTECODE=1
 CMD ["python", "-m", "lab.shop"]

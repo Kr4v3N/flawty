@@ -5,14 +5,14 @@ from typing import Any
 
 import pytest
 
+from flawty.declaration import Declaration
+from flawty.guard import GuardError
+from flawty.oracle import Reason, Verdict
+from flawty.replay import parse_recipe
+from flawty.runner import Trial, run_trial
+from flawty.session import SetupError
 from tests.conftest import LEDGER_TOKEN
 from tests.support import recording_server
-from valkeep.declaration import Declaration
-from valkeep.guard import GuardError
-from valkeep.oracle import Reason, Verdict
-from valkeep.replay import parse_recipe
-from valkeep.runner import Trial, run_trial
-from valkeep.session import SetupError
 
 RECIPE = json.loads((Path(__file__).parent.parent / "examples/recipe.json").read_text())
 

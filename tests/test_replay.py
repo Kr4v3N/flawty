@@ -6,12 +6,12 @@ from urllib.parse import quote
 
 import pytest
 
+from flawty.declaration import Declaration, TokenSpec
+from flawty.guard import LocalClient
+from flawty.model import StepOutcome
+from flawty.replay import MASK, MAX_STEPS, Exchange, RecipeError, parse_recipe, replay
+from flawty.session import Session
 from tests.support import Reply, recording_server
-from valkeep.declaration import Declaration, TokenSpec
-from valkeep.guard import LocalClient
-from valkeep.model import StepOutcome
-from valkeep.replay import MASK, MAX_STEPS, Exchange, RecipeError, parse_recipe, replay
-from valkeep.session import Session
 
 PAY = {
     "method": "POST",
