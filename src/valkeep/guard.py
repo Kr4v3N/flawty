@@ -30,6 +30,10 @@ class GuardError(Exception):
     """The request was refused, or the target could not be reached safely."""
 
 
+class NoResponse(GuardError):
+    """The request was sent or attempted, but no complete response came back."""
+
+
 @dataclass(frozen=True)
 class Response:
     status: int
@@ -67,7 +71,7 @@ class LocalClient:
                 raise GuardError("response is too large")
             return Response(raw.status, tuple(raw.getheaders()), content)
         except (OSError, http.client.HTTPException) as error:
-            raise GuardError(f"request failed: {type(error).__name__}") from error
+            raise NoResponse(f"request failed: {type(error).__name__}") from error
         finally:
             connection.close()
 

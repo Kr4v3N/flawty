@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from tests.support import recording_server
-from valkeep.guard import LAB_MARKER_PATH, MAX_BODY_BYTES, GuardError, LocalClient
+from valkeep.guard import LAB_MARKER_PATH, MAX_BODY_BYTES, GuardError, LocalClient, NoResponse
 
 
 def test_sends_the_request_and_returns_the_response() -> None:
@@ -129,3 +129,13 @@ def test_service_without_the_lab_marker_is_refused(reply: tuple[int, bytes]) -> 
     with recording_server(lambda path: (reply[0], {}, reply[1])) as server:
         with pytest.raises(GuardError, match="not a valkeep lab"):
             LocalClient(server.port).require_lab()
+
+
+def test_unreachable_target_is_told_apart_from_a_refused_request() -> None:
+    with recording_server() as server:
+        port = server.port
+    with pytest.raises(NoResponse):
+        LocalClient(port).request("GET", "/")
+    with pytest.raises(GuardError) as error:
+        LocalClient(port).request("GET", "//x")
+    assert not isinstance(error.value, NoResponse)

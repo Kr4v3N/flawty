@@ -35,6 +35,7 @@ class StepOutcome(StrEnum):
     UNEXPECTED_RESPONSE = "unexpected_response"
     CAPTURE_MISSING = "capture_missing"
     TOKEN_UNHANDLED = "token_unhandled"  # noqa: S105
+    NO_RESPONSE = "no_response"
     BLOCKED = "blocked"
     """The network guard refused to send the request."""
 
