@@ -16,7 +16,7 @@ account, reads the shop's own ledger and answers:
 CONFIRMED (refunded_beyond_payment): paid 5000, refunded 6000 in 2 refund(s), in minor units
 ```
 
-> **Status: v0.8, early version.** Three rules work end to end: a payment must never be
+> **Status: v0.9, early version.** Three rules work end to end: a payment must never be
 > refunded beyond its amount, a coupon must not be used more often than its limit, and an
 > order line must never be charged below its catalogue price or carry a negative quantity.
 > flawty only talks to test shops on your own machine: the small one in this repository, and
@@ -174,6 +174,8 @@ It works with any client that can start an MCP server over standard input and ou
 - The requests of a group share one session. A shop that handles one request at a time per
   session, as PHP does with its default session files, never shows a race this way, however many
   times you try. An attacker with two sessions could still succeed.
+- A group needs one token per request. If a new token cancels the previous one, the group ends
+  with `token_unhandled` and trying again does not help.
 - Someone else acting on the same account during a run cannot be told apart. The fresh
   account makes this unlikely, not impossible.
 

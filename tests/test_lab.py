@@ -332,7 +332,10 @@ def test_fixed_shop_counts_waiting_refunds_but_not_failed_ones(fixed_shop: Shopp
     assert fixed_shop.refund(payment, 2000).status == 201
 
 
-def test_a_reset_during_a_cancellation_leaves_the_new_shop_empty(shop: Shopper) -> None:
+def test_a_reset_during_a_cancellation_leaves_the_new_shop_empty(
+    shop: Shopper, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(lab.shop, "BANK_SECONDS", 1.0)
     shop.sign_up("ada")
     payment = shop.pay(5000)
     token = {**shop.headers, "X-Action-Token": shop.token()}
@@ -340,7 +343,7 @@ def test_a_reset_during_a_cancellation_leaves_the_new_shop_empty(shop: Shopper) 
     path = f"/payments/{payment}/cancel"
     cancel = threading.Thread(target=lambda: answers.append(shop.post(path, {}, token)))
     cancel.start()
-    time.sleep(lab.shop.BANK_SECONDS / 2)
+    time.sleep(0.2)
     assert shop.post("/admin/reset", {}, ADMIN).status == 204
     cancel.join()
     shop.sign_up("bob")
