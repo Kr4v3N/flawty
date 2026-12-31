@@ -234,9 +234,12 @@ class Shop:
         if not self._fixed:
             # The flaw: the check above and the writing below are not one single operation.
             # A second cancellation sent during this slow call to the bank passes the check too.
+            before = self._db
             self.lock.release()
             time.sleep(BANK_SECONDS)
             self.lock.acquire()
+            if self._db is not before:
+                raise ShopError(409, "shop_was_reset")
         self._db.execute("INSERT OR IGNORE INTO cancellations VALUES (?)", (payment,))
         if amount == 0:
             raise ShopError(409, "nothing_to_refund")
@@ -380,6 +383,10 @@ def route(shop: Shop, method: str, path: str, headers: Any, data: dict[str, Any]
     raise ShopError(404, "not_found")
 
 
+class _Server(ThreadingHTTPServer):
+    request_queue_size = 32  # The default, 5, delays requests sent at the same instant.
+
+
 def _server(shop: Shop, host: str, port: int) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
         timeout = 10
@@ -428,7 +435,7 @@ def _server(shop: Shop, host: str, port: int) -> ThreadingHTTPServer:
         def log_message(self, format: str, *args: object) -> None:
             pass
 
-    return ThreadingHTTPServer((host, port), Handler)
+    return _Server((host, port), Handler)
 
 
 @contextmanager

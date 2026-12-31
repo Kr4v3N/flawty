@@ -171,6 +171,9 @@ It works with any client that can start an MCP server over standard input and ou
 - One currency.
 - A race condition depends on luck. `CONFIRMED` is a proof, the money has moved. `NOT_PROVEN`
   only means that it did not happen this time.
+- The requests of a group share one session. A shop that handles one request at a time per
+  session, as PHP does with its default session files, never shows a race this way, however many
+  times you try. An attacker with two sessions could still succeed.
 - Someone else acting on the same account during a run cannot be told apart. The fresh
   account makes this unlikely, not impossible.
 

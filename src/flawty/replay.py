@@ -113,11 +113,13 @@ def replay(
 ) -> tuple[Exchange, ...]:
     """Stop at the first anomaly: later steps would run in an unknown state."""
     captured: dict[str, Any] = {}
+    secrets: set[str] = set()  # Every value ever captured, even if replaced since.
     exchanges: list[Exchange] = []
     for group in _groups(steps):
         results = _run(session, group, captured, declaration.token)
+        secrets |= {str(value) for value in captured.values()}
         exchanges += [
-            _exchange(step, response, outcome, captured, declaration)
+            _exchange(step, response, outcome, secrets, declaration)
             for step, response, outcome in results
         ]
         if any(o not in (StepOutcome.SUCCESS, StepOutcome.REFUSED) for _, _, o in results):
@@ -145,6 +147,21 @@ def _run(
         if isinstance(request, StepOutcome):
             return [(step, None, request)]
         requests.append(request)
+    if len(steps) == 1:
+        answers = [_send(session, steps[0], requests[0])]
+    else:
+        answers = _send_together(session, steps, requests)
+    return [
+        (step, None, answer)
+        if isinstance(answer, StepOutcome)
+        else (step, answer, _judge(step, answer, captured, token))
+        for step, answer in zip(steps, answers, strict=True)
+    ]
+
+
+def _send_together(
+    session: Session, steps: list[Step], requests: list[_Request]
+) -> list[Response | StepOutcome]:
     start = threading.Barrier(len(steps))
 
     def send(step: Step, request: _Request) -> Response | StepOutcome:
@@ -152,13 +169,11 @@ def _run(
         return _send(session, step, request)
 
     with ThreadPoolExecutor(len(steps)) as pool:
-        answers = list(pool.map(send, steps, requests))
-    return [
-        (step, None, answer)
-        if isinstance(answer, StepOutcome)
-        else (step, answer, _judge(step, answer, captured, token))
-        for step, answer in zip(steps, answers, strict=True)
-    ]
+        try:
+            return list(pool.map(send, steps, requests))
+        except BaseException:
+            start.abort()  # Otherwise the workers already started would wait forever.
+            raise
 
 
 def _prepare(
@@ -178,8 +193,10 @@ def _prepare(
         headers = {k: v for k, v in headers.items() if k.lower() != token.header.lower()}
         headers[token.header] = fresh
     try:
-        return _Request(fill_path(step.path, captured), headers, body)
-    except UnicodeEncodeError:
+        path = fill_path(step.path, captured)
+        check_request(step.method, path, headers)
+        return _Request(path, headers, body)
+    except (GuardError, UnicodeEncodeError):
         return StepOutcome.BLOCKED
 
 
@@ -255,7 +272,7 @@ def _exchange(
     step: Step,
     response: Response | None,
     outcome: StepOutcome,
-    captured: Mapping[str, Any],
+    secrets: set[str],
     declaration: Declaration,
 ) -> Exchange:
     path, _, query = step.path.partition("?")
@@ -267,7 +284,7 @@ def _exchange(
         if not isinstance(data, dict):
             return {}
         return {
-            key: _mask(value, captured)
+            key: _mask(value, secrets)
             for key, value in data.items()
             if key in declaration.safe_fields
         }
@@ -283,8 +300,8 @@ def _exchange(
     )
 
 
-def _mask(value: Any, captured: Mapping[str, Any]) -> Any:
-    if str(value) in {str(secret) for secret in captured.values()}:
+def _mask(value: Any, secrets: set[str]) -> Any:
+    if str(value) in secrets:
         return MASK
     if type(value) is int or (isinstance(value, str) and _PLAIN_CODE.fullmatch(value)):
         return value

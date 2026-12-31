@@ -1,5 +1,7 @@
 import json
 import re
+import threading
+import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -328,3 +330,19 @@ def test_fixed_shop_counts_waiting_refunds_but_not_failed_ones(fixed_shop: Shopp
     assert refund_to(fixed_shop, payment, 3000, "bank_transfer").status == 201
     assert error(fixed_shop.refund(payment, 2001)) == (409, "refund_exceeds_payment")
     assert fixed_shop.refund(payment, 2000).status == 201
+
+
+def test_a_reset_during_a_cancellation_leaves_the_new_shop_empty(shop: Shopper) -> None:
+    shop.sign_up("ada")
+    payment = shop.pay(5000)
+    token = {**shop.headers, "X-Action-Token": shop.token()}
+    answers: list[Response] = []
+    path = f"/payments/{payment}/cancel"
+    cancel = threading.Thread(target=lambda: answers.append(shop.post(path, {}, token)))
+    cancel.start()
+    time.sleep(lab.shop.BANK_SECONDS / 2)
+    assert shop.post("/admin/reset", {}, ADMIN).status == 204
+    cancel.join()
+    shop.sign_up("bob")
+    assert answers[0].status == 409
+    assert shop.ledger("bob")["entries"] == []

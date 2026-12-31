@@ -44,7 +44,7 @@ To look for a race condition, use `{"parallel": [step, step]}` instead of a step
 steps. See [examples/race-recipe.json](../examples/race-recipe.json). flawty first prepares every
 request, with one token each, then sends them together. If one cannot be prepared, none leaves. A
 step cannot use a value captured by another step of its group. An unexpected answer stops the
-replay after the group.
+replay after the group. Keep groups small: 2 to 5 requests arrive closer together than 10.
 
 flawty manages the account, the session cookie and the token. A recipe cannot set the
 `Cookie` or `Authorization` headers. For the refund rule it must make at least one payment;
