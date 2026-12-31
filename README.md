@@ -85,7 +85,7 @@ Now repair the shop and run the same recipe again. The verdict becomes `NOT_PROV
 FLAWTY_LAB_FIXED=1 docker compose -f lab/compose.yaml up --detach --wait
 ```
 
-You can also open <http://127.0.0.1:8080> and find the flaw by hand. Each run of flawty
+You can also open <http://127.0.0.1:8080> and find the flaws by hand. Each run of flawty
 erases the shop. Stop it with `docker compose -f lab/compose.yaml down`.
 
 ## Use it from an AI agent
@@ -130,6 +130,7 @@ MCP server over standard input and output:
 
 - [Architecture](docs/architecture.md)
 - [Report format and decision rules](docs/proof-format.md)
+- [Traps of the test shop](docs/lab-traps.md) (spoiler)
 - [Target and recipe format](docs/declaration-format.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
 

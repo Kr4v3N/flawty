@@ -58,4 +58,4 @@ failed = "failed"
 # Only these appear in the report trace. Everything else is masked.
 [trace]
 safe_fields = ["amount", "error"]
-safe_segments = ["payments", "refunds", "credits"]
+safe_segments = ["payments", "refunds", "cancel", "credits"]

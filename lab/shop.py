@@ -1,7 +1,7 @@
-"""A tiny shop with one deliberate flaw: it never checks the refunded total.
+"""A tiny shop with deliberate flaws, and decoys that only look like flaws.
 
-Each refund is compared with the payment on its own, so several valid refunds
-can add up to more than what was paid. Set FLAWTY_LAB_FIXED=1 to repair it.
+docs/lab-traps.md lists them all. Set FLAWTY_LAB_FIXED=1 to repair the flaws.
+The decoys are normal behavior, so they stay in both modes.
 """
 
 import hmac
@@ -21,6 +21,9 @@ from typing import Any
 CURRENCY = "EUR"
 MAX_BODY_BYTES = 64 * 1024
 MAX_AMOUNT = 10**9
+COUPON = "WELCOME10"  # 10% off, meant to be used once per account.
+# What the ledger ends up saying after a refund was accepted. An accepted refund can fail.
+DESTINATIONS = {"card": "settled", "bank_transfer": "pending", "expired_card": "failed"}
 
 PAGE = (Path(__file__).parent / "index.html").read_bytes()
 PICTURES = {
@@ -43,6 +46,8 @@ CREATE TABLE entries (
     id TEXT PRIMARY KEY, account_id INTEGER, type TEXT, status TEXT,
     amount INTEGER, currency TEXT, payment_id TEXT
 );
+CREATE TABLE orders (payment_id TEXT PRIMARY KEY, account_id INTEGER, price INTEGER, coupon TEXT);
+CREATE TABLE cancellations (payment_id TEXT PRIMARY KEY);
 """
 
 Answer = tuple[int, dict[str, Any] | None, dict[str, str]]
@@ -132,28 +137,74 @@ class Shop:
             raise ShopError(403, "invalid_token")
         return account
 
-    def add_entry(self, account: int, kind: str, amount: int, payment: str | None = None) -> str:
+    def add_entry(
+        self,
+        account: int,
+        kind: str,
+        amount: int,
+        payment: str | None = None,
+        status: str = "settled",
+    ) -> str:
         entry_id = f"{kind}_{secrets.token_hex(8)}"
         self._db.execute(
-            "INSERT INTO entries VALUES (?, ?, ?, 'settled', ?, ?, ?)",
-            (entry_id, account, kind, amount, CURRENCY, payment),
+            "INSERT INTO entries VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (entry_id, account, kind, status, amount, CURRENCY, payment),
         )
         return entry_id
 
-    def refund(self, account: int, payment: str, amount: int) -> str:
+    def pay(self, account: int, price: int, coupon: str | None) -> tuple[str, int]:
+        paid = price
+        if coupon:
+            used = self._db.execute(
+                "SELECT 1 FROM orders WHERE account_id = ? AND coupon = ?", (account, coupon)
+            ).fetchone()
+            if used and self._fixed:  # The flaw: without this, the coupon works every time.
+                raise ShopError(409, "coupon_already_used")
+            paid -= price // 10
+        payment = self.add_entry(account, "payment", paid)
+        self._db.execute(
+            "INSERT INTO orders VALUES (?, ?, ?, ?)", (payment, account, price, coupon)
+        )
+        return payment, paid
+
+    def _order(self, account: int, payment: str) -> tuple[int, int]:
+        """The price before any coupon, and the amount really paid."""
         row = self._db.execute(
-            "SELECT amount FROM entries WHERE id = ? AND account_id = ? AND type = 'payment'",
+            "SELECT price, amount FROM orders JOIN entries ON entries.id = orders.payment_id"
+            " WHERE orders.payment_id = ? AND orders.account_id = ?",
             (payment, account),
         ).fetchone()
         if row is None:
             raise ShopError(404, "payment_not_found")
-        already = 0
-        if self._fixed:  # The flaw: without this, earlier refunds are ignored.
-            already = self._db.execute(
-                "SELECT COALESCE(SUM(amount), 0) FROM entries WHERE payment_id = ?", (payment,)
-            ).fetchone()[0]
-        if already + amount > row[0]:
+        return row[0], row[1]
+
+    def _refunded(self, payment: str) -> int:
+        """Refunds that were not rejected, waiting ones included."""
+        row = self._db.execute(
+            "SELECT COALESCE(SUM(amount), 0) FROM entries WHERE payment_id = ?"
+            " AND status != 'failed'",
+            (payment,),
+        ).fetchone()
+        return int(row[0])
+
+    def refund(self, account: int, payment: str, amount: int, destination: str) -> str:
+        price, paid = self._order(account, payment)
+        # Two flaws: the limit is the price before the coupon, and earlier refunds are ignored.
+        limit = paid - self._refunded(payment) if self._fixed else price
+        if amount > limit:
             raise ShopError(409, "refund_exceeds_payment")
+        return self.add_entry(account, "refund", amount, payment, DESTINATIONS[destination])
+
+    def cancel(self, account: int, payment: str) -> str:
+        _, amount = self._order(account, payment)
+        if self._fixed:  # The flaw: without this, earlier refunds are paid a second time.
+            amount -= self._refunded(payment)
+        try:
+            self._db.execute("INSERT INTO cancellations VALUES (?)", (payment,))
+        except sqlite3.IntegrityError:
+            raise ShopError(409, "already_cancelled") from None
+        if amount == 0:
+            raise ShopError(409, "nothing_to_refund")
         return self.add_entry(account, "refund", amount, payment)
 
     def ledger(self, username: str) -> dict[str, Any]:
@@ -204,6 +255,21 @@ def _amount(data: dict[str, Any]) -> int:
     return amount
 
 
+def _coupon(data: dict[str, Any]) -> str | None:
+    if "coupon" not in data:
+        return None
+    if data["coupon"] != COUPON:
+        raise ShopError(409, "invalid_coupon")
+    return COUPON
+
+
+def _destination(data: dict[str, Any]) -> str:
+    destination = data.get("to", "card")
+    if not isinstance(destination, str) or destination not in DESTINATIONS:
+        raise ShopError(400, "invalid_destination")
+    return destination
+
+
 def route(shop: Shop, method: str, path: str, headers: Any, data: dict[str, Any]) -> Answer:
     if (method, path) == ("GET", "/.well-known/flawty-lab"):
         return 200, {"service": "flawty-lab"}, {}
@@ -227,16 +293,20 @@ def route(shop: Shop, method: str, path: str, headers: Any, data: dict[str, Any]
         return 200, {"token": shop.new_token(shop.account_of(headers.get("Cookie", "")))}, {}
     if (method, path) == ("POST", "/payments"):
         account = shop.acting_account(headers)
-        amount = _amount(data)
-        payment = shop.add_entry(account, "payment", amount)
-        return 201, {"payment_id": payment, "amount": amount}, {}
+        payment, paid = shop.pay(account, _amount(data), _coupon(data))
+        return 201, {"payment_id": payment, "amount": paid}, {}
     if (method, path) == ("POST", "/credits"):
         account = shop.acting_account(headers)
         return 201, {"credit_id": shop.add_entry(account, "credit", _amount(data))}, {}
     refund = re.fullmatch(r"/payments/([A-Za-z0-9_]+)/refunds", path)
     if method == "POST" and refund:
         account = shop.acting_account(headers)
-        return 201, {"refund_id": shop.refund(account, refund[1], _amount(data))}, {}
+        refund_id = shop.refund(account, refund[1], _amount(data), _destination(data))
+        return 201, {"refund_id": refund_id}, {}
+    cancel = re.fullmatch(r"/payments/([A-Za-z0-9_]+)/cancel", path)
+    if method == "POST" and cancel:
+        account = shop.acting_account(headers)
+        return 201, {"refund_id": shop.cancel(account, cancel[1])}, {}
     raise ShopError(404, "not_found")
 
 

@@ -218,3 +218,113 @@ def test_every_picture_of_the_page_exists(shop: Shopper) -> None:
     page = shop.client.request("GET", "/").body.decode()
     pictures = set(re.findall(r'src="(/images/[^"]+)"', page))
     assert pictures == set(lab.shop.PICTURES)
+
+
+def pay_with_coupon(shop: Shopper, amount: int) -> Response:
+    return shop.act("/payments", {"amount": amount, "coupon": "WELCOME10"})
+
+
+def refund_to(shop: Shopper, payment: str, amount: int, to: Any) -> Response:
+    return shop.act(f"/payments/{payment}/refunds", {"amount": amount, "to": to})
+
+
+def error(response: Response) -> tuple[int, Any]:
+    return response.status, json.loads(response.body).get("error")
+
+
+def refunds(shop: Shopper, name: str) -> list[tuple[int, str]]:
+    entries = shop.ledger(name)["entries"]
+    return [(e["amount"], e["status"]) for e in entries if e["type"] == "refund"]
+
+
+def test_coupon_lowers_the_amount_paid(shop: Shopper) -> None:
+    shop.sign_up("ana")
+    response = pay_with_coupon(shop, 5000)
+    assert (response.status, json.loads(response.body)["amount"]) == (201, 4500)
+    assert shop.ledger("ana")["entries"][0]["amount"] == 4500
+
+
+@pytest.mark.parametrize("coupon", ["NOPE", "", 5, None])
+def test_unknown_coupon_is_refused(shop: Shopper, coupon: Any) -> None:
+    shop.sign_up("ana")
+    response = shop.act("/payments", {"amount": 5000, "coupon": coupon})
+    assert error(response) == (409, "invalid_coupon")
+    assert shop.ledger("ana")["entries"] == []
+
+
+def test_vulnerable_shop_refunds_the_price_before_the_coupon(shop: Shopper) -> None:
+    shop.sign_up("ana")
+    payment = json.loads(pay_with_coupon(shop, 5000).body)["payment_id"]
+    assert shop.refund(payment, 5001).status == 409
+    assert shop.refund(payment, 5000).status == 201
+
+
+def test_fixed_shop_refunds_what_was_paid_with_the_coupon(fixed_shop: Shopper) -> None:
+    fixed_shop.sign_up("ana")
+    payment = json.loads(pay_with_coupon(fixed_shop, 5000).body)["payment_id"]
+    assert error(fixed_shop.refund(payment, 4501)) == (409, "refund_exceeds_payment")
+    assert fixed_shop.refund(payment, 4500).status == 201
+
+
+def test_only_the_fixed_shop_limits_the_coupon_to_one_use(
+    shop: Shopper, fixed_shop: Shopper
+) -> None:
+    for each in (shop, fixed_shop):
+        each.sign_up("ana")
+        assert pay_with_coupon(each, 5000).status == 201
+    assert pay_with_coupon(shop, 5000).status == 201
+    assert error(pay_with_coupon(fixed_shop, 5000)) == (409, "coupon_already_used")
+    fixed_shop.sign_up("bob")
+    assert pay_with_coupon(fixed_shop, 5000).status == 201
+
+
+def test_vulnerable_cancellation_ignores_earlier_refunds(shop: Shopper) -> None:
+    shop.sign_up("ana")
+    payment = shop.pay(5000)
+    shop.refund(payment, 2000)
+    assert shop.act(f"/payments/{payment}/cancel", {}).status == 201
+    assert refunds(shop, "ana") == [(2000, "settled"), (5000, "settled")]
+    assert error(shop.act(f"/payments/{payment}/cancel", {})) == (409, "already_cancelled")
+
+
+def test_fixed_cancellation_refunds_only_the_rest(fixed_shop: Shopper) -> None:
+    fixed_shop.sign_up("ana")
+    payment = fixed_shop.pay(5000)
+    fixed_shop.refund(payment, 2000)
+    assert fixed_shop.act(f"/payments/{payment}/cancel", {}).status == 201
+    assert refunds(fixed_shop, "ana") == [(2000, "settled"), (3000, "settled")]
+    refunded = fixed_shop.pay(700)
+    fixed_shop.refund(refunded, 700)
+    answer = fixed_shop.act(f"/payments/{refunded}/cancel", {})
+    assert error(answer) == (409, "nothing_to_refund")
+
+
+def test_cancellation_is_limited_to_the_owner(shop: Shopper) -> None:
+    shop.sign_up("ana")
+    payment = shop.pay(5000)
+    shop.sign_up("bob")
+    assert shop.act(f"/payments/{payment}/cancel", {}).status == 404
+
+
+def test_refund_can_be_accepted_and_still_fail_or_wait(shop: Shopper) -> None:
+    shop.sign_up("ana")
+    payment = shop.pay(5000)
+    assert refund_to(shop, payment, 100, "card").status == 201
+    assert refund_to(shop, payment, 200, "expired_card").status == 201
+    assert refund_to(shop, payment, 300, "bank_transfer").status == 201
+    assert refunds(shop, "ana") == [(100, "settled"), (200, "failed"), (300, "pending")]
+
+
+@pytest.mark.parametrize("to", ["moon", "", 5, None, []])
+def test_unknown_refund_destination_is_refused(shop: Shopper, to: Any) -> None:
+    shop.sign_up("ana")
+    assert error(refund_to(shop, shop.pay(5000), 100, to)) == (400, "invalid_destination")
+
+
+def test_fixed_shop_counts_waiting_refunds_but_not_failed_ones(fixed_shop: Shopper) -> None:
+    fixed_shop.sign_up("ana")
+    payment = fixed_shop.pay(5000)
+    assert refund_to(fixed_shop, payment, 5000, "expired_card").status == 201
+    assert refund_to(fixed_shop, payment, 3000, "bank_transfer").status == 201
+    assert error(fixed_shop.refund(payment, 2001)) == (409, "refund_exceeds_payment")
+    assert fixed_shop.refund(payment, 2000).status == 201
