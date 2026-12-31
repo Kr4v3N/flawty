@@ -1,15 +1,54 @@
 # valkeep
 
-**Turn a suspected refund flaw into evidence anyone can re-check, with no AI in the verdict.**
+**AI agents find business logic flaws. valkeep proves them.**
 
-An AI agent or a tester suspects that a shop refunds more than was paid. valkeep replays
-the steps on a fresh account of a local test shop, reads the ledger before and after, and
-applies one fixed rule: a payment must never be refunded beyond its amount.
+Business logic flaws break no technical rule, so classic scanners miss them. AI agents can
+suspect them, but they also report flaws that do not exist.
 
-> **Status: v0.5, early version.** It only works against the test shop included in this
-> repository. It is not a scanner and does not work on real shops.
+valkeep is an open source proof engine: the agent searches, valkeep replays what it found and
+returns a verdict that anyone can recompute, with no AI in the decision.
 
-## Verdicts
+> **Status: v0.5, early version.** The first rule works end to end: a payment must never be
+> refunded beyond its amount. It runs only against the test shop included in this repository.
+> The rest of this vision is on the [roadmap](#roadmap), not in the code yet.
+
+## The vision
+
+1. **The AI does the searching.** It maps the application, guesses which business rules
+   apply, and tries to break them, with less and less human help as models improve.
+2. **The rules are explicit.** Some hold almost everywhere: money is not created from nothing,
+   a single-use token works once, a quantity is never negative. Rules specific to one
+   application can be suggested by the AI, but they are shown and confirmed, never hidden in
+   its reasoning.
+3. **A deterministic engine decides.** Better models will find more flaws. They will still
+   not be the judge.
+
+The engine is meant to stay independent from any business. The knowledge of a domain belongs
+in a pack: e-commerce first, in depth, then fintech or booking.
+
+## Roadmap
+
+| Step | Status |
+|---|---|
+| Refunds never exceed the payment | **Available in v0.5** |
+| Replay, ledger reading, reports that can be re-checked offline | **Available in v0.5** |
+| MCP server, to plug in an AI agent | **Available in v0.5** |
+| Vulnerable test shop with a repaired mode | **Available in v0.5** |
+| Test on an open source shop that we did not write | Next |
+| More e-commerce rules: single-use coupons and tokens, quantities, returned value | Planned |
+| Integration with [Decepticon](https://github.com/BitterSecurity/Decepticon), an autonomous red team agent | Planned |
+| Generic engine with domain packs, then fintech or booking | Planned |
+| Rules suggested by the AI and confirmed by a human | Exploring |
+
+There are no dates: this is a part-time project. Ideas and contributions are welcome, see
+[CONTRIBUTING](CONTRIBUTING.md).
+
+## How it works today
+
+An agent or a tester suspects a flaw and sends the steps. valkeep replays them on a fresh
+account of the test shop, reads the ledger before and after, and applies the rule.
+
+### Verdicts
 
 | Verdict | Meaning |
 |---|---|
@@ -80,7 +119,7 @@ MCP server over standard input and output:
 - **Reports can be re-checked offline.** `valkeep verify` recomputes the verdict from the data.
 - **Reports are masked by default.** Only the fields that the operator listed appear in the trace.
 
-## Limits
+## Current limits
 
 - `verify` proves that the verdict follows from the recorded data, not that the data is authentic.
 - One payment per run, one currency, steps in sequence, no race conditions.
