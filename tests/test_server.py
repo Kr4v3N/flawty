@@ -9,7 +9,7 @@ from mcp import Client, StdioServerParameters
 
 from flawty.declaration import Declaration
 from flawty.report import verify_report
-from flawty.server import build_server
+from flawty.server import DESCRIPTION, build_server
 from tests.conftest import LEDGER_TOKEN
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
@@ -57,3 +57,7 @@ def test_server_works_over_standard_input_and_output(shop_port: int) -> None:
     failed, text = call(server, {"steps": STEPS})
     assert not failed
     assert json.loads(text)["verdict"] == "CONFIRMED"
+
+
+def test_description_says_that_a_refusal_needs_its_text() -> None:
+    assert "status and contains are both required" in DESCRIPTION

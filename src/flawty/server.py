@@ -24,6 +24,7 @@ ledger of the account it created. Each step is an object:
 - body: optional JSON value. headers: optional object.
 - success: {"status": 201}, the answer that means the step worked.
 - refusal: optional {"status": 409, "contains": "text"}, a normal business refusal.
+  When present, status and contains are both required. contains is part of the answer body.
 - capture: optional {"name": "field.in.response"}, reused later as ${name}.
 
 Returns a JSON report. CONFIRMED: the ledger shows the excess. NOT_PROVEN: these steps did
