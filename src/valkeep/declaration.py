@@ -1,0 +1,167 @@
+"""Describes the target. Written by the operator, never by the calling agent."""
+
+import re
+import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Any, TypeVar
+
+from valkeep.guard import GuardError, check_request
+from valkeep.model import EntryStatus, EntryType
+from valkeep.template import fill_path, references
+
+E = TypeVar("E", bound=StrEnum)
+
+ACCOUNT_VALUES = ("username", "password")
+
+
+class DeclarationError(Exception):
+    """The declaration is not valid. The message names the key."""
+
+
+@dataclass(frozen=True)
+class Call:
+    method: str
+    path: str
+    status: int
+    body: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class LedgerFields:
+    id: str
+    type: str
+    status: str
+    amount: str
+    currency: str
+
+
+@dataclass(frozen=True)
+class LedgerSpec:
+    path: str
+    revision: str
+    entries: str
+    fields: LedgerFields
+    types: Mapping[str, EntryType]
+    statuses: Mapping[str, EntryStatus]
+
+
+@dataclass(frozen=True)
+class Declaration:
+    currency: str
+    credential_env: str
+    reset: Call
+    create: Call
+    login: Call
+    ledger: LedgerSpec
+    safe_fields: frozenset[str]
+    safe_segments: frozenset[str]
+
+
+def parse_declaration(text: str) -> Declaration:
+    try:
+        root = _Table(tomllib.loads(text))
+    except tomllib.TOMLDecodeError as error:
+        raise DeclarationError(f"not valid TOML: {error}") from None
+    account = root.table("account")
+    trace = root.table("trace")
+    declaration = Declaration(
+        currency=root.text("currency", r"[A-Z]{3}"),
+        credential_env=root.text("credential_env", r"[A-Z][A-Z0-9_]*"),
+        reset=_call(root.table("reset"), ()),
+        create=_call(account.table("create"), ACCOUNT_VALUES),
+        login=_call(account.table("login"), ACCOUNT_VALUES),
+        ledger=_ledger(root.table("ledger")),
+        safe_fields=trace.texts("safe_fields"),
+        safe_segments=trace.texts("safe_segments"),
+    )
+    for table in (root, account, trace):
+        table.finish()
+    return declaration
+
+
+class _Table:
+    """A TOML table that remembers its location and refuses unknown keys."""
+
+    def __init__(self, data: Mapping[str, Any], prefix: str = "") -> None:
+        self._data = dict(data)
+        self.prefix = prefix
+
+    def take(self, key: str, kind: type) -> Any:
+        value = self._data.pop(key, None)
+        if type(value) is not kind:
+            raise DeclarationError(f"{self.prefix}{key}: expected a {kind.__name__}")
+        return value
+
+    def optional(self, key: str, kind: type) -> Any:
+        return self.take(key, kind) if key in self._data else None
+
+    def text(self, key: str, pattern: str = r".+") -> str:
+        value = str(self.take(key, str))
+        if not re.fullmatch(pattern, value):
+            raise DeclarationError(f"{self.prefix}{key}: invalid value")
+        return value
+
+    def texts(self, key: str) -> frozenset[str]:
+        values = self.take(key, list)
+        if not all(isinstance(value, str) for value in values):
+            raise DeclarationError(f"{self.prefix}{key}: expected a list of strings")
+        return frozenset(values)
+
+    def table(self, key: str) -> "_Table":
+        return _Table(self.take(key, dict), f"{self.prefix}{key}.")
+
+    def mapping(self, key: str, kind: type[E]) -> dict[str, E]:
+        try:
+            return {name: kind(value) for name, value in self.take(key, dict).items()}
+        except ValueError as error:
+            raise DeclarationError(f"{self.prefix}{key}: {error}") from None
+
+    def finish(self) -> None:
+        for key in self._data:
+            raise DeclarationError(f"unknown key: {self.prefix}{key}")
+
+
+def _call(table: _Table, allowed: tuple[str, ...]) -> Call:
+    call = Call(
+        method=table.text("method"),
+        path=table.text("path"),
+        status=table.take("status", int),
+        body=table.optional("body", dict),
+    )
+    table.finish()
+    _check_references([call.path, call.body], allowed, table.prefix)
+    _check_target(call.method, call.path, table.prefix)
+    return call
+
+
+def _ledger(table: _Table) -> LedgerSpec:
+    fields = table.table("fields")
+    spec = LedgerSpec(
+        path=table.text("path"),
+        revision=table.text("revision"),
+        entries=table.text("entries"),
+        fields=LedgerFields(
+            **{name: fields.text(name) for name in ("id", "type", "status", "amount", "currency")}
+        ),
+        types=table.mapping("types", EntryType),
+        statuses=table.mapping("statuses", EntryStatus),
+    )
+    fields.finish()
+    table.finish()
+    _check_references(spec.path, ("username",), table.prefix)
+    _check_target("GET", spec.path, table.prefix)
+    return spec
+
+
+def _check_references(value: Any, allowed: tuple[str, ...], prefix: str) -> None:
+    for name in references(value) - set(allowed):
+        raise DeclarationError(f"{prefix}: unknown reference {name}")
+
+
+def _check_target(method: str, path: str, prefix: str) -> None:
+    try:
+        check_request(method, fill_path(path, dict.fromkeys(ACCOUNT_VALUES, "x")), {})
+    except GuardError as error:
+        raise DeclarationError(f"{prefix}path: {error}") from None

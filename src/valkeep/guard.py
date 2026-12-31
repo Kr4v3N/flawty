@@ -54,7 +54,7 @@ class LocalClient:
         body: bytes | None = None,
     ) -> Response:
         headers = dict(headers or {})
-        _check_request(method, path, headers)
+        check_request(method, path, headers)
         connection = http.client.HTTPConnection(HOST, self._port, timeout=TIMEOUT_SECONDS)
         try:
             connection.connect()
@@ -86,7 +86,8 @@ class LocalClient:
             raise GuardError("the service on this port is not a valkeep lab")
 
 
-def _check_request(method: str, path: str, headers: Mapping[str, str]) -> None:
+def check_request(method: str, path: str, headers: Mapping[str, str]) -> None:
+    """Raise GuardError unless the request is safe to send."""
     if method not in _METHODS:
         raise GuardError("method not allowed")
     if not _PATH.fullmatch(path):
