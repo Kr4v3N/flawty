@@ -8,8 +8,9 @@ suspect them, but they also report flaws that do not exist.
 flawty is an open source proof engine: the agent searches, flawty replays what it found and
 returns a verdict that anyone can recompute, with no AI in the decision.
 
-> **Status: v0.5, early version.** The first rule works end to end: a payment must never be
-> refunded beyond its amount. It runs only against the test shop included in this repository.
+> **Status: v0.6, early version.** Two rules work end to end: a payment must never be
+> refunded beyond its amount, and a coupon must not be used more often than its limit. For now,
+> flawty only talks to the test shop shipped in this repository.
 > The rest of this vision is on the [roadmap](#roadmap), not in the code yet.
 
 ## The vision
@@ -31,11 +32,12 @@ in a pack: e-commerce first, in depth, then fintech or booking.
 | Step | Status |
 |---|---|
 | Refunds never exceed the payment | **Available in v0.5** |
+| A coupon is not used more often than its limit | **Available in v0.6** |
 | Replay, ledger reading, reports that can be re-checked offline | **Available in v0.5** |
 | MCP server, to plug in an AI agent | **Available in v0.5** |
 | Vulnerable test shop with a repaired mode | **Available in v0.5** |
 | Test on an open source shop that we did not write | Next |
-| More e-commerce rules: single-use coupons and tokens, quantities, returned value | Planned |
+| More e-commerce rules: single-use tokens, quantities, returned value | Planned |
 | Integration with [Decepticon](https://github.com/BitterSecurity/Decepticon), an autonomous red team agent | Planned |
 | Generic engine with domain packs, then fintech or booking | Planned |
 | Rules suggested by the AI and confirmed by a human | Exploring |
@@ -52,7 +54,7 @@ account of the test shop, reads the ledger before and after, and applies the rul
 
 | Verdict | Meaning |
 |---|---|
-| `CONFIRMED` | The ledger shows more refunded than paid. |
+| `CONFIRMED` | The ledger shows more refunded than paid, or a coupon used beyond its limit. |
 | `NOT_PROVEN` | These steps did not show it. This does not mean the shop is safe. |
 | `INCONCLUSIVE` | The data does not allow a verdict, and the report says why. |
 
@@ -79,7 +81,18 @@ Both commands print:
 CONFIRMED (refunded_beyond_payment): paid 5000, refunded 6000 in 2 refund(s), in minor units
 ```
 
-Now repair the shop and run the same recipe again. The verdict becomes `NOT_PROVEN`:
+The second rule checks that a single-use coupon really works once:
+
+```bash
+uv run flawty run --port 8080 --target examples/target.toml --rule coupon_limit \
+  --recipe examples/coupon-recipe.json --output coupon-report.json
+```
+
+```text
+CONFIRMED (coupon_used_beyond_limit): coupon used 2 time(s), limit 1
+```
+
+Now repair the shop and run the same recipes again. The verdicts become `NOT_PROVEN`:
 
 ```bash
 FLAWTY_LAB_FIXED=1 docker compose -f lab/compose.yaml up --detach --wait
@@ -90,7 +103,8 @@ erases the shop. Stop it with `docker compose -f lab/compose.yaml down`.
 
 ## Use it from an AI agent
 
-flawty is an MCP server with one tool, `check_refund_limit`. The agent sends the steps,
+flawty is an MCP server with one tool per rule, `check_refund_limit` and
+`check_coupon_limit`. The agent sends the steps,
 flawty replays them and returns the report. It works with any client that can start an
 MCP server over standard input and output:
 
@@ -122,7 +136,7 @@ MCP server over standard input and output:
 ## Current limits
 
 - `verify` proves that the verdict follows from the recorded data, not that the data is authentic.
-- One payment per run, one currency, steps in sequence, no race conditions.
+- One payment per run for the refund rule, one currency, steps in sequence, no race conditions.
 - Someone else acting on the same account during a run cannot be told apart. The fresh
   account makes this unlikely, not impossible.
 

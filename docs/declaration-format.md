@@ -12,6 +12,7 @@ complete and commented. Unknown keys are refused.
 | `[account.create]`, `[account.login]` | Create the account. `${username}` and `${password}` are generated |
 | `[token]` | Optional one-time token, renewed before each step other than GET |
 | `[ledger]` | Where the ledger is, and how to translate its fields, types and statuses |
+| `[coupons]` | Optional. How many payments of one account may use each coupon: `WELCOME10 = 1`. Needs `ledger.fields.coupon` |
 | `[trace]` | The only field names and path segments shown in clear in the report |
 
 The login must return a session cookie. The ledger must give amounts as integers in minor
@@ -31,5 +32,5 @@ A JSON object with 1 to 20 `steps`. See [examples/recipe.json](../examples/recip
 | `capture` | no | `{"name": "field.0.id"}`, a value of the response reused as `${name}` |
 
 flawty manages the account, the session cookie and the token. A recipe cannot set the
-`Cookie` or `Authorization` headers, and must make exactly one payment. It must not sign up or log in either: flawty only
+`Cookie` or `Authorization` headers, and must make exactly one payment for the refund rule. It must not sign up or log in either: flawty only
 reads the ledger of the account it created, so it would miss what another account does.

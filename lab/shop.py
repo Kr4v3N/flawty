@@ -214,11 +214,12 @@ class Shop:
         if account is None:
             raise ShopError(404, "account_not_found")
         rows = self._db.execute(
-            "SELECT id, type, status, amount, currency FROM entries"
-            " WHERE account_id = ? ORDER BY rowid",
+            "SELECT id, type, status, amount, currency, coupon FROM entries"
+            " LEFT JOIN orders ON orders.payment_id = entries.id"
+            " WHERE entries.account_id = ? ORDER BY entries.rowid",
             account,
         ).fetchall()
-        names = ("id", "type", "status", "amount", "currency")
+        names = ("id", "type", "status", "amount", "currency", "coupon")
         # Entries are never changed or removed, so their count is a revision.
         return {
             "revision": len(rows),

@@ -9,6 +9,7 @@ from flawty.model import (
     EntryType,
     Evidence,
     LedgerError,
+    Rule,
     Snapshot,
     StepOutcome,
 )
@@ -31,7 +32,9 @@ PAYMENT = entry("payment-1", 5000, EntryType.PAYMENT)
 def evidence(*entries: Entry, steps: tuple[StepOutcome, ...] = (StepOutcome.SUCCESS,)) -> Evidence:
     after = Snapshot(revision=len(entries), entries=entries)
     return Evidence(
+        rule=Rule.REFUND_LIMIT,
         currency="EUR",
+        coupon_limits={},
         before=Snapshot(revision=0, entries=()),
         after=after,
         confirmation=after,

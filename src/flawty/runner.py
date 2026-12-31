@@ -6,8 +6,8 @@ from dataclasses import dataclass
 
 from flawty.declaration import Declaration
 from flawty.guard import LocalClient
-from flawty.ledger import LedgerReader, bearer
-from flawty.model import Evidence
+from flawty.ledger import LedgerReader, bearer, coupon_names
+from flawty.model import Evidence, Rule
 from flawty.oracle import Decision, decide
 from flawty.replay import Exchange, Step, replay
 from flawty.session import Session, SetupError
@@ -27,9 +27,12 @@ def run_trial(
     declaration: Declaration,
     steps: tuple[Step, ...],
     credential: str,
+    rule: Rule = Rule.REFUND_LIMIT,
     settle_seconds: float = SETTLE_SECONDS,
 ) -> Trial:
     """The target is erased first, so its identity is checked before anything else."""
+    if rule is Rule.COUPON_LIMIT and not declaration.coupons:
+        raise SetupError("the target declaration has no coupons to check")
     client = LocalClient(port)
     client.require_lab()
     reset = declaration.reset
@@ -46,7 +49,11 @@ def run_trial(
     after = ledger.read()
     time.sleep(settle_seconds)
     evidence = Evidence(
+        rule=rule,
         currency=declaration.currency,
+        coupon_limits={
+            name: declaration.coupons[code] for code, name in coupon_names(declaration).items()
+        },
         before=before,
         after=after,
         confirmation=ledger.read(),

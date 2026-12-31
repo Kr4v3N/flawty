@@ -1,7 +1,13 @@
 """Data the oracle reasons about. Pure: no network, no files, no clock."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+
+
+class Rule(StrEnum):
+    REFUND_LIMIT = "refund_limit"
+    COUPON_LIMIT = "coupon_limit"
 
 
 class EntryType(StrEnum):
@@ -25,6 +31,7 @@ class LedgerError(StrEnum):
     UNKNOWN_TYPE = "unknown_type"
     UNKNOWN_STATUS = "unknown_status"
     WRONG_CURRENCY = "wrong_currency"
+    INVALID_COUPON = "invalid_coupon"
     MISSING_REVISION = "missing_revision"
 
 
@@ -48,6 +55,8 @@ class Entry:
     amount: int
     """Minor units, always positive."""
     currency: str
+    coupon: str | None = None
+    """Neutral name of a declared coupon."""
 
 
 @dataclass(frozen=True)
@@ -61,7 +70,10 @@ class Snapshot:
 class Evidence:
     """Everything the oracle uses, and nothing else."""
 
+    rule: Rule
     currency: str
+    coupon_limits: Mapping[str, int]
+    """How many payments of the account may use each coupon."""
     before: Snapshot
     after: Snapshot
     confirmation: Snapshot

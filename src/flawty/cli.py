@@ -9,6 +9,7 @@ from pathlib import Path
 
 from flawty.declaration import Declaration, DeclarationError, parse_declaration
 from flawty.guard import GuardError
+from flawty.model import Rule
 from flawty.oracle import Decision
 from flawty.replay import RecipeError, parse_recipe
 from flawty.report import ReportError, build_report, verify_report
@@ -24,7 +25,9 @@ def main(arguments: Sequence[str] | None = None) -> int:
     options = _parser().parse_args(arguments)
     try:
         if options.command == "verify":
-            print(_summary(verify_report(options.report.read_text())))
+            text = options.report.read_text()
+            decision = verify_report(text)
+            print(_summary(json.loads(text)["rule"], decision))
             return 0
         declaration = parse_declaration(options.target.read_text())
         credential = _credential(declaration)
@@ -34,11 +37,11 @@ def main(arguments: Sequence[str] | None = None) -> int:
             build_server(options.port, declaration, credential).run()
             return 0
         steps = parse_recipe(_load_json(options.recipe))
-        trial = run_trial(options.port, declaration, steps, credential)
+        trial = run_trial(options.port, declaration, steps, credential, options.rule)
         report = json.dumps(build_report(trial), indent=2)
         if options.output:
             options.output.write_text(report + "\n")
-            print(_summary(trial.decision))
+            print(_summary(options.rule, trial.decision))
         else:
             print(report)
         return 0
@@ -71,6 +74,13 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--port", type=int, required=True, help="port on 127.0.0.1")
         command.add_argument("--target", type=Path, required=True, help="target declaration")
     run.add_argument("--recipe", type=Path, required=True, help="steps to replay")
+    run.add_argument(
+        "--rule",
+        type=Rule,
+        choices=list(Rule),
+        default=Rule.REFUND_LIMIT,
+        help="rule to check (default: refund_limit)",
+    )
     run.add_argument("--output", type=Path, help="write the report to this file")
     return parser
 
@@ -91,7 +101,12 @@ def _load_json(path: Path) -> object:
         raise UsageError(f"{path}: the recipe is not valid JSON") from None
 
 
-def _summary(decision: Decision) -> str:
+def _summary(rule: str, decision: Decision) -> str:
+    if rule == Rule.COUPON_LIMIT:
+        return (
+            f"{decision.verdict} ({decision.reason}): coupon used {decision.coupon_uses} time(s), "
+            f"limit {decision.coupon_limit}"
+        )
     return (
         f"{decision.verdict} ({decision.reason}): paid {decision.paid}, refunded "
         f"{decision.refunded} in {decision.refund_count} refund(s), in minor units"

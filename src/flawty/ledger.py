@@ -24,6 +24,7 @@ class LedgerReader:
         self._headers = bearer(credential)
         self._path = fill_path(declaration.ledger.path, {"username": username})
         self._names: dict[str, str] = {}
+        self._coupons = coupon_names(declaration)
 
     def read(self) -> Snapshot:
         try:
@@ -66,8 +67,16 @@ class LedgerReader:
             return LedgerError.INVALID_AMOUNT
         if row.get(fields.currency) != self._currency:
             return LedgerError.WRONG_CURRENCY
+        coupon = row.get(fields.coupon) if fields.coupon else None
+        if coupon is not None and not isinstance(coupon, str):
+            return LedgerError.INVALID_COUPON
         name = self._names.setdefault(str(entry_id), f"entry-{len(self._names) + 1}")
-        return Entry(name, kind, status, amount, self._currency)
+        return Entry(name, kind, status, amount, self._currency, self._coupons.get(coupon or ""))
+
+
+def coupon_names(declaration: Declaration) -> dict[str, str]:
+    """Neutral names, so that reports never show a coupon code."""
+    return {code: f"coupon-{n}" for n, code in enumerate(declaration.coupons, start=1)}
 
 
 def bearer(credential: str) -> dict[str, str]:

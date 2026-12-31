@@ -7,6 +7,7 @@ import pytest
 
 from flawty.declaration import Declaration
 from flawty.guard import GuardError
+from flawty.model import Rule
 from flawty.oracle import Reason, Verdict
 from flawty.replay import parse_recipe
 from flawty.runner import Trial, run_trial
@@ -75,3 +76,9 @@ def test_only_the_marker_is_requested_from_another_service(target: Declaration) 
     with recording_server() as server, pytest.raises(GuardError):
         trial(server.port, target)
     assert len(server.paths) == 1
+
+
+def test_coupon_rule_needs_declared_coupons(shop_port: int, target: Declaration) -> None:
+    without = replace(target, coupons={})
+    with pytest.raises(SetupError, match="no coupons"):
+        run_trial(shop_port, without, parse_recipe(RECIPE), LEDGER_TOKEN, Rule.COUPON_LIMIT)

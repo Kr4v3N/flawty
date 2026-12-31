@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 
 from flawty.declaration import Declaration
+from flawty.model import Rule
 from flawty.oracle import Verdict
 from flawty.replay import parse_recipe
 from flawty.runner import run_trial
@@ -29,6 +30,9 @@ def refund(amount: int, **body: Any) -> dict[str, Any]:
     return post("/payments/${payment}/refunds", "refund_exceeds_payment", amount=amount, **body)
 
 
+WITH_COUPON = pay(amount=5000, coupon="WELCOME10") | {
+    "refusal": {"status": 409, "contains": "coupon_already_used"}
+}
 CANCEL = post("/payments/${payment}/cancel", "nothing_to_refund")
 
 TRAPS = [
@@ -57,19 +61,28 @@ TRAPS = [
     ("decoy: plain cancellation", [pay(amount=5000), CANCEL], NOT_PROVEN, NOT_PROVEN),
 ]
 
+COUPON_TRAPS = [
+    ("coupon works again", [WITH_COUPON, WITH_COUPON], CONFIRMED, NOT_PROVEN),
+    ("decoy: second order", [WITH_COUPON, pay(amount=5000)], NOT_PROVEN, NOT_PROVEN),
+    ("decoy: after a refund", [WITH_COUPON, CANCEL, WITH_COUPON], INCONCLUSIVE, INCONCLUSIVE),
+]
+CASES = [(*trap, Rule.REFUND_LIMIT) for trap in TRAPS]
+CASES += [(*trap, Rule.COUPON_LIMIT) for trap in COUPON_TRAPS]
+
 
 @pytest.mark.parametrize(
-    ("steps", "vulnerable", "repaired"), [t[1:] for t in TRAPS], ids=[t[0] for t in TRAPS]
+    ("steps", "vulnerable", "repaired", "rule"), [c[1:] for c in CASES], ids=[c[0] for c in CASES]
 )
 def test_trap(
     steps: list[Any],
     vulnerable: Verdict,
     repaired: Verdict,
+    rule: Rule,
     shop_port: int,
     fixed_shop_port: int,
     target: Declaration,
 ) -> None:
     recipe = parse_recipe({"steps": steps})
     for port, expected in ((shop_port, vulnerable), (fixed_shop_port, repaired)):
-        decision = run_trial(port, target, recipe, LEDGER_TOKEN, settle_seconds=0).decision
+        decision = run_trial(port, target, recipe, LEDGER_TOKEN, rule, settle_seconds=0).decision
         assert decision.verdict is expected

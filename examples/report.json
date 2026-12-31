@@ -1,5 +1,6 @@
 {
-  "format": "flawty-report/1",
+  "format": "flawty-report/2",
+  "rule": "refund_limit",
   "verdict": "CONFIRMED",
   "reason": "refunded_beyond_payment",
   "totals": {
@@ -9,7 +10,11 @@
   },
   "step_anomaly": false,
   "evidence": {
+    "rule": "refund_limit",
     "currency": "EUR",
+    "coupon_limits": {
+      "coupon-1": 1
+    },
     "before": {
       "revision": 0,
       "entries": [],
@@ -23,21 +28,24 @@
           "type": "payment",
           "status": "settled",
           "amount": 5000,
-          "currency": "EUR"
+          "currency": "EUR",
+          "coupon": null
         },
         {
           "id": "entry-2",
           "type": "refund",
           "status": "settled",
           "amount": 3000,
-          "currency": "EUR"
+          "currency": "EUR",
+          "coupon": null
         },
         {
           "id": "entry-3",
           "type": "refund",
           "status": "settled",
           "amount": 3000,
-          "currency": "EUR"
+          "currency": "EUR",
+          "coupon": null
         }
       ],
       "errors": []
@@ -50,21 +58,24 @@
           "type": "payment",
           "status": "settled",
           "amount": 5000,
-          "currency": "EUR"
+          "currency": "EUR",
+          "coupon": null
         },
         {
           "id": "entry-2",
           "type": "refund",
           "status": "settled",
           "amount": 3000,
-          "currency": "EUR"
+          "currency": "EUR",
+          "coupon": null
         },
         {
           "id": "entry-3",
           "type": "refund",
           "status": "settled",
           "amount": 3000,
-          "currency": "EUR"
+          "currency": "EUR",
+          "coupon": null
         }
       ],
       "errors": []

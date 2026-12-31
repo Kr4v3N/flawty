@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "flawty"
-version = "0.5.1"
+version = "0.6.0"
 description = "Proof engine for business logic flaws: AI agents find them, flawty proves them, with no AI in the verdict."
 readme = "README.md"
 requires-python = ">=3.11"

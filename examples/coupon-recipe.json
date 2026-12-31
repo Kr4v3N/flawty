@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {
+      "method": "POST",
+      "path": "/payments",
+      "body": { "amount": 5000, "coupon": "WELCOME10" },
+      "success": { "status": 201 }
+    },
+    {
+      "method": "POST",
+      "path": "/payments",
+      "body": { "amount": 5000, "coupon": "WELCOME10" },
+      "success": { "status": 201 },
+      "refusal": { "status": 409, "contains": "coupon_already_used" }
+    }
+  ]
+}

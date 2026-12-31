@@ -42,6 +42,11 @@ type = "type"
 status = "status"
 amount = "amount"
 currency = "currency"
+coupon = "coupon"
+
+# Optional. How many payments of one account may use each coupon.
+[coupons]
+WELCOME10 = 1
 
 # Left: the value used by the shop. Right: payment, refund or credit.
 [ledger.types]
