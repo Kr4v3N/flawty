@@ -1,0 +1,61 @@
+# Describes the lab shop to valkeep. Written by the operator, never by the agent.
+
+currency = "EUR"
+
+# Name of the environment variable that holds the operator credential. It is sent
+# as a bearer token, only to reset the shop and to read the ledger.
+credential_env = "VALKEEP_LAB_LEDGER_TOKEN"
+
+[reset]
+method = "POST"
+path = "/admin/reset"
+status = 204
+
+[account.create]
+method = "POST"
+path = "/accounts"
+status = 201
+body = { username = "${username}", password = "${password}" }
+
+[account.login]
+method = "POST"
+path = "/login"
+status = 200
+body = { username = "${username}", password = "${password}" }
+
+# Optional. A one-time token that every step other than GET must carry. valkeep
+# asks for a new one each time and tells a rejected token from a business refusal.
+[token]
+path = "/token"
+field = "token"
+header = "X-Action-Token"
+rejected = { status = 403, contains = "invalid_token" }
+
+[ledger]
+path = "/admin/accounts/${username}/ledger"
+revision = "revision"
+entries = "entries"
+
+[ledger.fields]
+id = "id"
+type = "type"
+status = "status"
+amount = "amount"
+currency = "currency"
+
+# Left: the value used by the shop. Right: payment, refund or credit.
+[ledger.types]
+payment = "payment"
+refund = "refund"
+credit = "credit"
+
+# Left: the value used by the shop. Right: settled, pending or failed.
+[ledger.statuses]
+settled = "settled"
+pending = "pending"
+failed = "failed"
+
+# Only these appear in the report trace. Everything else is masked.
+[trace]
+safe_fields = ["amount", "error"]
+safe_segments = ["payments", "refunds", "credits"]

@@ -1,0 +1,126 @@
+"""Writes reports and checks them offline.
+
+A report has two parts. `evidence` is exactly what the oracle used. `trace` is
+there for the reader: it is masked and verification ignores it.
+"""
+
+import json
+import re
+from collections.abc import Mapping
+from dataclasses import asdict
+from typing import Any
+
+from valkeep.model import (
+    Entry,
+    EntryStatus,
+    EntryType,
+    Evidence,
+    LedgerError,
+    Snapshot,
+    StepOutcome,
+)
+from valkeep.oracle import Decision, decide
+from valkeep.runner import Trial
+
+FORMAT = "valkeep-report/1"
+
+
+class ReportError(Exception):
+    """The report is malformed, or its verdict does not follow from its data."""
+
+
+def build_report(trial: Trial) -> dict[str, Any]:
+    return {
+        "format": FORMAT,
+        **_conclusion(trial.decision),
+        "evidence": asdict(trial.evidence),
+        "trace": [asdict(exchange) for exchange in trial.trace],
+    }
+
+
+def verify_report(text: str) -> Decision:
+    """Recompute the verdict from the evidence and compare it with the report."""
+    try:
+        report = json.loads(text)
+        if report["format"] != FORMAT:
+            raise ValueError("unknown format")
+        evidence = _evidence(report["evidence"])
+    except (ValueError, TypeError, KeyError, RecursionError) as error:
+        raise ReportError(f"not a valid report ({type(error).__name__})") from None
+    decision = decide(evidence)
+    expected = _conclusion(decision)
+    # Compared as text because True equals 1 in Python.
+    found = json.dumps({key: report.get(key) for key in expected}, sort_keys=True)
+    if found != json.dumps(expected, sort_keys=True):
+        raise ReportError(
+            f"the verdict does not follow from the data, which gives {decision.verdict}"
+        )
+    return decision
+
+
+def _conclusion(decision: Decision) -> dict[str, Any]:
+    return {
+        "verdict": decision.verdict,
+        "reason": decision.reason,
+        "totals": {
+            "paid": decision.paid,
+            "refunded": decision.refunded,
+            "refund_count": decision.refund_count,
+        },
+        "step_anomaly": decision.step_anomaly,
+    }
+
+
+def _evidence(data: Any) -> Evidence:
+    _expect_keys(data, {"currency", "before", "after", "confirmation", "steps"})
+    return Evidence(
+        currency=_match(data["currency"], r"[A-Z]{3}"),
+        before=_snapshot(data["before"]),
+        after=_snapshot(data["after"]),
+        confirmation=_snapshot(data["confirmation"]),
+        steps=tuple(StepOutcome(step) for step in _list(data["steps"])),
+    )
+
+
+def _snapshot(data: Any) -> Snapshot:
+    _expect_keys(data, {"revision", "entries", "errors"})
+    revision = data["revision"]
+    return Snapshot(
+        revision=None if revision is None else _integer(revision),
+        entries=tuple(_entry(entry) for entry in _list(data["entries"])),
+        errors=tuple(LedgerError(error) for error in _list(data["errors"])),
+    )
+
+
+def _entry(data: Any) -> Entry:
+    _expect_keys(data, {"id", "type", "status", "amount", "currency"})
+    return Entry(
+        id=_match(data["id"], r"entry-[0-9]{1,9}"),
+        type=EntryType(data["type"]),
+        status=EntryStatus(data["status"]),
+        amount=_integer(data["amount"]),
+        currency=_match(data["currency"], r"[A-Z]{3}"),
+    )
+
+
+def _expect_keys(data: Any, keys: set[str]) -> None:
+    if not isinstance(data, Mapping) or data.keys() != keys:
+        raise ValueError("unexpected structure")
+
+
+def _list(value: Any) -> list[Any]:
+    if not isinstance(value, list):
+        raise ValueError("expected a list")
+    return value
+
+
+def _integer(value: Any) -> int:
+    if type(value) is not int:
+        raise ValueError("expected an integer")
+    return value
+
+
+def _match(value: Any, pattern: str) -> str:
+    if not isinstance(value, str) or not re.fullmatch(pattern, value):
+        raise ValueError("unexpected text")
+    return value

@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halflight, the valkeep lab shop</title>
+<link rel="icon" href="data:,">
+<style>
+:root { --ink: #22261F; --ground: #F2F2EF; --muted: #565B50; --accent: #1E5B49; --line: #DEDFD8; --alert: #A63A0C; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 "Avenir Next", Avenir, "Segoe UI", Ubuntu, system-ui, sans-serif; }
+.page { max-width: 1200px; margin: 0 auto; padding: 28px clamp(16px, 4vw, 40px) 72px; }
+header, .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; }
+header { align-items: center; }
+.brand { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+.muted { color: var(--muted); }
+h1 { margin: 0 0 16px; font-size: clamp(32px, 4vw, 48px); line-height: 1.08; letter-spacing: -0.03em; text-wrap: balance; }
+h2 { margin: 0 0 20px; font-size: 28px; letter-spacing: -0.02em; }
+h3 { margin: 0; font-size: 20px; }
+.product { display: flex; flex-wrap: wrap; gap: 32px 56px; margin-top: 40px; }
+.gallery { flex: 1.15 1 min(100%, 420px); min-width: 0; }
+.product .details { flex: 1 1 min(100%, 340px); min-width: 0; }
+img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 16px; background: var(--line); }
+.thumbs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 12px; }
+.thumbs button { min-height: 0; padding: 0; border-radius: 12px; background: none; }
+.thumbs img { border-radius: 12px; }
+.thumbs button[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 2px; }
+.price { margin: 0 0 24px; font-size: 28px; }
+.details button { width: 100%; min-height: 56px; margin: 28px 0 12px; font-size: 18px; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 24px; margin: 24px 0 0; }
+dt { color: var(--muted); }
+dd { margin: 0; }
+.more { margin-top: 72px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 32px 20px; }
+.lamp { display: flex; flex-direction: column; gap: 14px; }
+.lamp .row { flex: 1; flex-wrap: nowrap; }
+.lamp h3, .lamp span { font-size: 17px; font-weight: 500; }
+button { min-height: 48px; padding: 0 24px; border: 0; border-radius: 12px; background: var(--ink); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+button:hover { background: #3D4338; }
+button:disabled { opacity: 0.6; cursor: wait; }
+.refund button { background: var(--accent); }
+.refund button:hover { background: #164537; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.account { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 40px 24px; margin-top: 64px; }
+.account section { min-width: 0; flex: 1 1 min(100%, 440px); }
+#orders { display: flex; flex-direction: column; gap: 16px; }
+.card { background: #fff; border-radius: 20px; padding: 24px; }
+.order { display: flex; flex-direction: column; gap: 18px; }
+.order .paid { font-size: 20px; }
+.bar { display: flex; height: 14px; margin-bottom: 10px; border-radius: 7px; background: var(--line); overflow: hidden; }
+.within { background: var(--accent); }
+.beyond { background: #D2541B; }
+.over, .error { color: var(--alert); font-weight: 600; }
+.error { margin: 0; }
+.refund { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.refund label { flex: 1 1 160px; font-weight: 600; }
+input { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 0 14px; border: 1.5px solid #7F8577; border-radius: 12px; background: #fff; color: inherit; font: inherit; }
+.ledger { padding: 12px 24px; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 13px 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; }
+thead th { border-bottom: 1.5px solid var(--ink); color: var(--muted); font-weight: 600; }
+tbody tr:last-child > * { border-bottom: 0; }
+.amount { text-align: right; font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="page">
+<header>
+<div class="brand">Halflight</div>
+<div class="row"><span class="muted">Practice shop, no real money</span><strong id="who"></strong></div>
+</header>
+<main>
+<section class="product">
+<div class="gallery">
+<img id="picture" src="/images/bedside-front.webp" alt="Lit bedside lamp with a woven shade and a turned wooden foot" width="1000" height="1250">
+<div class="thumbs">
+<button type="button" aria-pressed="true" aria-label="Show picture 1"><img src="/images/bedside-front.webp" alt="Lit bedside lamp with a woven shade and a turned wooden foot" width="1000" height="1250"></button>
+<button type="button" aria-pressed="false" aria-label="Show picture 2"><img src="/images/bedside-room.webp" alt="The same lamp on a lace cloth, against flowered wallpaper" width="1000" height="1250"></button>
+</div>
+</div>
+<div class="details">
+<h1>Bedside lamp with a woven shade</h1>
+<p class="price">€50.00</p>
+<p>A turned wooden foot under a loosely woven shade, for a warm light that stays soft enough to fall asleep by.</p>
+<dl>
+<dt>Shade</dt><dd>Woven fabric, dark braided trim</dd>
+<dt>Foot</dt><dd>Turned wood</dd>
+<dt>Light</dt><dd>Warm and dimmed by the weave</dd>
+</dl>
+<button type="button" data-buy="5000">Buy this lamp</button>
+</div>
+</section>
+<p class="error" id="problem" role="alert" hidden></p>
+<div class="account">
+<section>
+<h2>Your orders</h2>
+<p class="muted" id="no-orders">Buy a lamp and it will show up here, with its refunds.</p>
+<div id="orders"></div>
+</section>
+<section>
+<h2>Account ledger</h2>
+<div class="card ledger"><table>
+<thead><tr><th scope="col">Entry</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col" class="amount">Amount</th></tr></thead>
+<tbody id="entries"></tbody>
+</table></div>
+<p class="muted">Entries are only ever added, never changed.</p>
+</section>
+</div>
+<section class="more" aria-labelledby="more">
+<h2 id="more">More lamps</h2>
+<div class="cards">
+<article class="lamp">
+<img src="/images/terracotta.webp" alt="Pale lamp with a wide shade against an orange wall" width="700" height="875" loading="lazy">
+<div class="row"><h3>Terracotta lamp</h3><span>€72.00</span></div>
+<button type="button" data-buy="7200" aria-label="Buy Terracotta lamp">Buy</button>
+</article>
+<article class="lamp">
+<img src="/images/studio.webp" alt="Black metal desk lamp, lit, in the dark" width="700" height="875" loading="lazy">
+<div class="row"><h3>Studio lamp</h3><span>€94.00</span></div>
+<button type="button" data-buy="9400" aria-label="Buy Studio lamp">Buy</button>
+</article>
+<article class="lamp">
+<img src="/images/reading.webp" alt="Old metal reading lamp on a wooden desk" width="700" height="875" loading="lazy">
+<div class="row"><h3>Reading lamp</h3><span>€38.00</span></div>
+<button type="button" data-buy="3800" aria-label="Buy Reading lamp">Buy</button>
+</article>
+</div>
+</section>
+</main>
+</div>
+<template id="order">
+<article class="card order">
+<div class="row"><h3></h3><span class="paid"></span></div>
+<div><div class="bar"><div class="within"></div><div class="beyond"></div></div>
+<div class="row"><span class="refunded"></span><span class="over" hidden></span></div></div>
+<form class="refund" novalidate><label>Amount to refund (€)<input inputmode="decimal" autocomplete="off" required></label><button>Refund</button></form>
+<p class="error" role="alert" hidden></p>
+</article>
+</template>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const money = (cents) => "€" + (cents / 100).toFixed(2);
+const label = (code) => code.charAt(0).toUpperCase() + code.slice(1);
+const MESSAGES = {
+  refund_exceeds_payment: "This refund is more than the order allows.",
+  invalid_amount: "Enter an amount above zero, such as 12.50.",
+};
+
+async function call(method, path, data, headers) {
+  const response = await fetch(path, { method, headers, body: data && JSON.stringify(data) });
+  const body = response.status === 204 ? {} : await response.json();
+  return { ok: response.ok, status: response.status, body };
+}
+
+async function act(path, data) {
+  const { body } = await call("GET", "/token");
+  return call("POST", path, data, { "X-Action-Token": body.token || "" });
+}
+
+function show(element, text) {
+  element.textContent = text;
+  element.hidden = !text;
+}
+
+async function refresh() {
+  let account = await call("GET", "/account");
+  if (account.status === 401) {
+    const credentials = {
+      username: "guest-" + crypto.getRandomValues(new Uint32Array(1))[0].toString(36),
+      password: crypto.getRandomValues(new Uint32Array(4)).join("-"),
+    };
+    await call("POST", "/accounts", credentials);
+    await call("POST", "/login", credentials);
+    account = await call("GET", "/account");
+  }
+  render(account.body);
+}
+
+function render({ username, entries }) {
+  $("who").textContent = "Signed in as " + username;
+  const payments = entries.filter((entry) => entry.type === "payment");
+  $("no-orders").hidden = payments.length > 0;
+  $("orders").replaceChildren(...payments.map((payment, i) => orderCard(payment, i + 1, entries)).reverse());
+  $("entries").replaceChildren(...entries.map((entry, i) => {
+    const row = document.createElement("tr");
+    for (const text of [i + 1, label(entry.type), label(entry.status), money(entry.amount)]) {
+      row.insertCell().textContent = text;
+    }
+    row.lastChild.className = "amount";
+    return row;
+  }));
+}
+
+function orderCard(payment, number, entries) {
+  const card = $("order").content.cloneNode(true).firstElementChild;
+  const part = (selector) => card.querySelector(selector);
+  const refunded = entries.filter((entry) => entry.type === "refund" && entry.payment_id === payment.id)
+    .reduce((sum, entry) => sum + entry.amount, 0);
+  const scale = Math.max(payment.amount, refunded);
+  const over = Math.max(0, refunded - payment.amount);
+  part("h3").textContent = "Order " + number;
+  part(".paid").textContent = "Paid " + money(payment.amount);
+  part(".within").style.width = (100 * Math.min(payment.amount, refunded)) / scale + "%";
+  part(".beyond").style.width = (100 * over) / scale + "%";
+  part(".refunded").textContent = "Refunded " + money(refunded);
+  show(part(".over"), over ? money(over) + " more than you paid" : "");
+  part("form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const amount = Math.round(Number(part("input").value.replace(",", ".")) * 100);
+    part("button").disabled = true;
+    const answer = await act("/payments/" + payment.id + "/refunds", { amount });
+    part("button").disabled = false;
+    if (answer.ok) await refresh();
+    else show(part(".error"), MESSAGES[answer.body.error] || "The refund failed. Reload the page and try again.");
+  });
+  return card;
+}
+
+for (const button of document.querySelectorAll("[data-buy]")) {
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    const answer = await act("/payments", { amount: Number(button.dataset.buy) });
+    button.disabled = false;
+    show($("problem"), answer.ok ? "" : "The payment failed. Reload the page and try again.");
+    if (answer.ok) await refresh();
+  });
+}
+for (const thumb of document.querySelectorAll(".thumbs button")) {
+  thumb.addEventListener("click", () => {
+    for (const other of document.querySelectorAll(".thumbs button")) other.setAttribute("aria-pressed", String(other === thumb));
+    const { src, alt } = thumb.firstElementChild;
+    Object.assign($("picture"), { src, alt });
+  });
+}
+refresh();
+</script>
+</body>
+</html>

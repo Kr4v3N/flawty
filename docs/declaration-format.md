@@ -1,0 +1,35 @@
+# Target and recipe format
+
+## Target declaration
+
+A TOML file written by the operator. [examples/target.toml](../examples/target.toml) is
+complete and commented. Unknown keys are refused.
+
+| Section | Role |
+|---|---|
+| `currency`, `credential_env` | Currency, and the variable that holds the operator credential |
+| `[reset]` | Erases the shop before each run, with the operator credential |
+| `[account.create]`, `[account.login]` | Create the account. `${username}` and `${password}` are generated |
+| `[token]` | Optional one-time token, renewed before each step other than GET |
+| `[ledger]` | Where the ledger is, and how to translate its fields, types and statuses |
+| `[trace]` | The only field names and path segments shown in clear in the report |
+
+The login must return a session cookie. The ledger must give amounts as integers in minor
+units, an integer `revision` that changes with each new entry, and must never modify a past
+entry.
+
+## Recipe
+
+A JSON object with 1 to 20 `steps`. See [examples/recipe.json](../examples/recipe.json).
+
+| Key | Required | Role |
+|---|---|---|
+| `method`, `path` | yes | `GET`, `POST`, `PUT`, `PATCH` or `DELETE`, and a path without a host |
+| `success` | yes | `{"status": 201}` |
+| `refusal` | no | `{"status": 409, "contains": "text"}`, a normal business refusal |
+| `body`, `headers` | no | JSON body and extra headers |
+| `capture` | no | `{"name": "field.0.id"}`, a value of the response reused as `${name}` |
+
+valkeep manages the account, the session cookie and the token. A recipe cannot set the
+`Cookie` or `Authorization` headers, and must make exactly one payment. It must not sign up or log in either: valkeep only
+reads the ledger of the account it created, so it would miss what another account does.

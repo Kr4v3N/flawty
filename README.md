@@ -1,68 +1,99 @@
 # valkeep
 
-> A verifier that turns a suspected payment-logic flaw into evidence anyone can
-> re-check, with no AI in the verdict.
+**Turn a suspected refund flaw into evidence anyone can re-check, with no AI in the verdict.**
 
-**Status: early design. There is no code yet: this page describes the planned
-v0.5, which targets a local test shop only.**
+An AI agent or a tester suspects that a shop refunds more than was paid. valkeep replays
+the steps on a fresh account of a local test shop, reads the ledger before and after, and
+applies one fixed rule: a payment must never be refunded beyond its amount.
 
----
-
-## The problem
-
-AI pentest agents are good at *finding* suspected business-logic flaws, and bad
-at *proving* them. A model can report "I refunded more than I paid" because a
-page showed a success message, and be wrong. The claim rests on the model's
-judgement, so it can be a false positive.
-
-## What valkeep will do
-
-valkeep is the **prover**, not the finder. It is a passive verifier that an
-agent (or a human) calls once a candidate flaw exists. It proves a single,
-universal rule of value conservation:
-
-> **A payment must never be refunded beyond its amount.**
-
-If that rule is broken, money was created from nothing.
-
-valkeep decides with **no AI in the trust chain**:
-
-1. It receives a recipe of HTTP steps.
-2. It replays them itself against the target and reads the account ledger
-   (paid, refunded) with its own eyes, before and after.
-3. A pure function returns the verdict.
-4. The output is a report whose verdict anyone can recompute offline. This shows
-   that the verdict follows from the recorded data, not that the data is genuine.
+> **Status: v0.5, early version.** It only works against the test shop included in this
+> repository. It is not a scanner and does not work on real shops.
 
 ## Verdicts
 
-- `CONFIRMED`: positive proof that the rule was broken.
-- `NOT_PROVEN`: no proof found. **Not** a certificate that the target is safe.
-- `INCONCLUSIVE`: the conditions for a sound verdict were not met (unhandled
-  anti-replay token, multiple currencies, concurrent change, ...).
+| Verdict | Meaning |
+|---|---|
+| `CONFIRMED` | The ledger shows more refunded than paid. |
+| `NOT_PROVEN` | These steps did not show it. This does not mean the shop is safe. |
+| `INCONCLUSIVE` | The data does not allow a verdict, and the report says why. |
 
-valkeep never claims a target is "safe", and never refutes.
+## Try it
 
-## Scope
+You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/) and Docker with Compose.
 
-- **No source code access needed**, but per-target configuration is required (where to
-  read the ledger, how to authenticate, currency, unit). Not "plug an AI and go".
-- Integrates as an **MCP server**, so any MCP-capable agent can call it.
-- Amounts are integer minor units, a single declared currency.
+```bash
+git clone https://github.com/Kr4v3N/valkeep.git
+cd valkeep
+uv sync
 
-## Non-goals (for now)
+export VALKEEP_LAB_LEDGER_TOKEN=choose-any-ascii-value
+docker compose -f lab/compose.yaml up --build --detach --wait
 
-- Not a scanner and not a crawler.
-- Does not drive the AI; it is called by one.
-- One rule only, hardcoded. No generic invariant engine yet.
-- No cross-account, non-monetary, or multi-currency reasoning yet.
+uv run valkeep run --port 8080 --target examples/target.toml \
+  --recipe examples/recipe.json --output report.json
+uv run valkeep verify report.json
+```
 
-## Safety
+Both commands print:
 
-valkeep replays actions that move money. By design, v0.5 will refuse any target
-that is not a local loopback address. Use it only against systems you
-own or are authorized to test.
+```text
+CONFIRMED (refunded_beyond_payment): paid 5000, refunded 6000 in 2 refund(s), in minor units
+```
+
+Now repair the shop and run the same recipe again. The verdict becomes `NOT_PROVEN`:
+
+```bash
+VALKEEP_LAB_FIXED=1 docker compose -f lab/compose.yaml up --detach --wait
+```
+
+You can also open <http://127.0.0.1:8080> and find the flaw by hand. Each run of valkeep
+erases the shop. Stop it with `docker compose -f lab/compose.yaml down`.
+
+## Use it from an AI agent
+
+valkeep is an MCP server with one tool, `check_refund_limit`. The agent sends the steps,
+valkeep replays them and returns the report. It works with any client that can start an
+MCP server over standard input and output:
+
+```json
+{
+  "mcpServers": {
+    "valkeep": {
+      "command": "uv",
+      "args": [
+        "run", "--directory", "/path/to/valkeep",
+        "valkeep", "serve", "--port", "8080", "--target", "examples/target.toml"
+      ],
+      "env": { "VALKEEP_LAB_LEDGER_TOKEN": "choose-any-ascii-value" }
+    }
+  }
+}
+```
+
+## What makes a verdict trustworthy
+
+- **The agent never decides.** The verdict comes from a pure function that only sees ledger data.
+- **The agent never picks the target.** The address is fixed to `127.0.0.1`. The port, the
+  target description and the ledger credential come from the operator.
+- **Doubt is never a proof.** An unstable ledger, an unknown entry type or an unexpected
+  answer gives `INCONCLUSIVE`, unless a valid ledger already shows the excess.
+- **Reports can be re-checked offline.** `valkeep verify` recomputes the verdict from the data.
+- **Reports are masked by default.** Only the fields that the operator listed appear in the trace.
+
+## Limits
+
+- `verify` proves that the verdict follows from the recorded data, not that the data is authentic.
+- One payment per run, one currency, steps in sequence, no race conditions.
+- Someone else acting on the same account during a run cannot be told apart. The fresh
+  account makes this unlikely, not impossible.
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Report format and decision rules](docs/proof-format.md)
+- [Target and recipe format](docs/declaration-format.md)
+- [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
 
 ## License
 
-[Apache-2.0](LICENSE).
+[Apache-2.0](LICENSE)
