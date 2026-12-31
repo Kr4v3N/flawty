@@ -43,6 +43,8 @@ class StepOutcome(StrEnum):
     UNEXPECTED_RESPONSE = "unexpected_response"
     CAPTURE_MISSING = "capture_missing"
     TOKEN_UNHANDLED = "token_unhandled"  # noqa: S105
+    SESSION_UNAVAILABLE = "session_unavailable"
+    """A separate login for a simultaneous step failed or did not open a distinct session."""
     NO_RESPONSE = "no_response"
     BLOCKED = "blocked"
     """The network guard refused to send the request."""

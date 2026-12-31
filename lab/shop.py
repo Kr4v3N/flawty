@@ -68,13 +68,29 @@ class ShopError(Exception):
 class Shop:
     """Business logic. Callers must hold the lock."""
 
-    def __init__(self, ledger_token: str, fixed: bool) -> None:
+    def __init__(self, ledger_token: str, fixed: bool, session_lock: bool = False) -> None:
         if not ledger_token:
             raise ValueError("the ledger token must not be empty")
         self.lock = threading.Lock()
         self._ledger_token = ledger_token
         self._fixed = fixed
+        self._session_lock = session_lock
+        self._session_locks: dict[str, threading.Lock] = {}
+        self._locks_guard = threading.Lock()
         self._db = self._new_database()
+
+    @contextmanager
+    def session_guard(self, headers: Any) -> Iterator[None]:
+        """When on, serialize requests that share a session cookie, as PHP session files do."""
+        if not self._session_lock:
+            yield
+            return
+        match = re.search(r"(?:^|;\s*)session=([0-9a-f]+)", headers.get("Cookie", ""))
+        key = match[1] if match else ""
+        with self._locks_guard:
+            lock = self._session_locks.setdefault(key, threading.Lock())
+        with lock:
+            yield
 
     @staticmethod
     def _new_database() -> sqlite3.Connection:
@@ -400,7 +416,7 @@ def _server(shop: Shop, host: str, port: int) -> ThreadingHTTPServer:
                 return
             try:
                 data = self._read_json()
-                with shop.lock:
+                with shop.session_guard(self.headers), shop.lock:
                     status, payload, extra = route(
                         shop, self.command, self.path, self.headers, data
                     )
@@ -439,9 +455,11 @@ def _server(shop: Shop, host: str, port: int) -> ThreadingHTTPServer:
 
 
 @contextmanager
-def running_shop(ledger_token: str, *, fixed: bool = False) -> Iterator[int]:
+def running_shop(
+    ledger_token: str, *, fixed: bool = False, session_lock: bool = False
+) -> Iterator[int]:
     """Run the shop on a free local port, for tests."""
-    shop = Shop(ledger_token, fixed)
+    shop = Shop(ledger_token, fixed, session_lock)
     server = _server(shop, "127.0.0.1", 0)
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
     thread.start()
@@ -459,8 +477,9 @@ def main() -> None:
     if not token:
         sys.exit("Set FLAWTY_LAB_LEDGER_TOKEN to a value of your choice.")
     fixed = os.environ.get("FLAWTY_LAB_FIXED") == "1"
+    session_lock = os.environ.get("FLAWTY_LAB_SESSION_LOCK") == "1"
     host = os.environ.get("FLAWTY_LAB_BIND", "127.0.0.1")
-    with _server(Shop(token, fixed), host, 8080) as server:
+    with _server(Shop(token, fixed, session_lock), host, 8080) as server:
         print(f"flawty lab ready ({'fixed' if fixed else 'vulnerable'})", flush=True)
         server.serve_forever()
 
