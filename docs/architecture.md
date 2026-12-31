@@ -2,7 +2,7 @@
 
 One trial, from start to verdict:
 
-1. Check that the service is the test shop, then erase it.
+1. Check that the service is the test shop, then reset it.
 2. Create an account and log in.
 3. Read the ledger, replay the steps, then read the ledger twice.
 4. Compute the verdict and build the report.

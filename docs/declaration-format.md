@@ -8,7 +8,7 @@ complete and commented. Unknown keys are refused.
 | Section | Role |
 |---|---|
 | `currency`, `credential_env` | Currency, and the variable that holds the operator credential |
-| `[reset]` | Erases the shop before each run, with the operator credential |
+| `[reset]` | Puts the shop back to a clean state before each run, with the operator credential |
 | `[account.create]`, `[account.login]` | Create the account. `${username}` and `${password}` are generated |
 | `[token]` | Optional one-time token, renewed before each step other than GET |
 | `[ledger]` | Where the ledger is, and how to translate its fields, types and statuses |
@@ -32,5 +32,18 @@ A JSON object with 1 to 20 `steps`. See [examples/recipe.json](../examples/recip
 | `capture` | no | `{"name": "field.0.id"}`, a value of the response reused as `${name}` |
 
 flawty manages the account, the session cookie and the token. A recipe cannot set the
-`Cookie` or `Authorization` headers, and must make exactly one payment for the refund rule. It must not sign up or log in either: flawty only
-reads the ledger of the account it created, so it would miss what another account does.
+`Cookie` or `Authorization` headers, and must make exactly one payment for the refund rule.
+It must not sign up or log in either: flawty only reads the ledger of the account it created,
+so it would miss what another account does.
+
+## Connect another shop
+
+flawty 0.6 only accepts a test shop on `127.0.0.1` that answers `{"service": "flawty-lab"}` on
+`GET /.well-known/flawty-lab`. This marker says that the shop is there to be tested and reset.
+Never add it to a shop that holds real data.
+
+A shop rarely offers a session cookie, a reset and a ledger in this form. A small adapter in
+front of it can translate. The one of
+[flawty-lab](https://github.com/Kr4v3N/flawty-lab/blob/main/adapter/adapter.py) does it for
+Sylius, using only its public API. The verdict depends on the ledger, so test the adapter with
+care, and add a control trial that must give `CONFIRMED`.
